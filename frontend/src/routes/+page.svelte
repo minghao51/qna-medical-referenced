@@ -472,14 +472,6 @@
 		background: var(--surface-strong);
 	}
 
-	.bar-measured {
-		background: var(--teal);
-	}
-
-	.bar-failed {
-		background: var(--rust);
-	}
-
 	.coverage-note,
 	.corpus-note,
 	.footer-note {
@@ -677,13 +669,6 @@
 		background: var(--surface-subtle);
 		font-size: 0.86rem;
 		color: var(--secondary);
-	}
-
-	.state-block {
-		padding: 1rem;
-		border: 1px dashed var(--border-color);
-		border-radius: 8px;
-		background: var(--surface-subtle);
 	}
 
 	.state-block h3 {

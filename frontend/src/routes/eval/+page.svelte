@@ -411,13 +411,6 @@
 		flex-wrap: wrap;
 	}
 
-	.eyebrow {
-		font-size: 0.8rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: var(--muted-color);
-	}
-
 	h1 {
 		font-size: 2rem;
 		line-height: 1.1;
@@ -485,14 +478,6 @@
 		color: white;
 		font-size: 0.78rem;
 		font-weight: 700;
-	}
-
-	.action-btn {
-		padding: 0.65rem 0.95rem;
-		border: 1px solid var(--border-color);
-		border-radius: 999px;
-		background: white;
-		cursor: pointer;
 	}
 
 	.action-btn:disabled {

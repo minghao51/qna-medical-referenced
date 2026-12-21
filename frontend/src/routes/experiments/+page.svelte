@@ -246,13 +246,6 @@
 		gap: 0.25rem;
 	}
 
-	.eyebrow {
-		font-size: 0.8rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: var(--muted-color);
-	}
-
 	h1 {
 		font-size: 2rem;
 		line-height: 1.1;
@@ -397,13 +390,6 @@
 		gap: 0.75rem;
 	}
 
-	.chart-card {
-		padding: 0.5rem;
-		border: 1px solid var(--border-color);
-		border-radius: 16px;
-		background: var(--surface-subtle);
-	}
-
 	.config-summary-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -431,10 +417,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.table-wrap {
-		overflow-x: auto;
 	}
 
 	.metrics-table {

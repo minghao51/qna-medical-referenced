@@ -45,11 +45,6 @@
 {/if}
 
 <style>
-	.text-link {
-		color: var(--teal);
-		font-weight: 700;
-		text-underline-offset: 2px;
-	}
 
 	.text-link.align-start {
 		align-self: flex-start;

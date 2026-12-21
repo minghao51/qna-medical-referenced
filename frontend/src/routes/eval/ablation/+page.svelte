@@ -444,13 +444,6 @@
 		border-color: var(--accent-color);
 	}
 
-	.chart-card {
-		padding: 0.5rem;
-		border: 1px solid var(--border-color);
-		border-radius: 16px;
-		background: var(--surface-subtle);
-	}
-
 	.table-wrapper {
 		overflow-x: auto;
 	}

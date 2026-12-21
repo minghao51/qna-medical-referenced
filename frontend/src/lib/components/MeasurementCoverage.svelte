@@ -83,17 +83,6 @@
 </div>
 
 <style>
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
 
 	.coverage-table-wrap {
 		overflow-x: auto;
@@ -165,14 +154,6 @@
 		overflow: hidden;
 		border-radius: 999px;
 		background: var(--surface-strong);
-	}
-
-	.bar-measured {
-		background: var(--teal);
-	}
-
-	.bar-failed {
-		background: var(--rust);
 	}
 
 	.coverage-state {

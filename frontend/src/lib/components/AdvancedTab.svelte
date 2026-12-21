@@ -166,16 +166,6 @@
 		gap: 1rem;
 	}
 
-	.metrics-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-		gap: 0.9rem;
-	}
-
-	.table-wrap {
-		overflow-x: auto;
-	}
-
 	.breakdown-table {
 		width: 100%;
 		border-collapse: collapse;

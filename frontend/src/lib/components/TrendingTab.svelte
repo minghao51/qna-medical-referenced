@@ -224,14 +224,6 @@
 		color: var(--muted-color);
 	}
 
-	.action-btn {
-		padding: 0.65rem 0.95rem;
-		border: 1px solid var(--border-color);
-		border-radius: 999px;
-		background: white;
-		cursor: pointer;
-	}
-
 	.run-card {
 		display: flex;
 		flex-direction: column;

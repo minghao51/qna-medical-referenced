@@ -350,41 +350,6 @@
 		color: var(--secondary);
 	}
 
-	.selection-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.75rem 1rem;
-		border: 1px solid var(--border-color);
-		border-radius: 8px;
-		background: #fffdf8;
-		font-size: 0.9rem;
-	}
-
-	.selection-bar label {
-		font-weight: 700;
-	}
-
-	.selection-bar select {
-		min-height: 40px;
-		padding: 0.35rem 0.5rem;
-		border: 1px solid var(--border-color);
-		border-radius: 6px;
-		background: var(--paper);
-		color: var(--ink);
-	}
-
-	.selected-report {
-		font-family: var(--font-heading);
-	}
-
-	.selection-note {
-		margin-left: auto;
-		color: var(--muted-color);
-		font-size: 0.78rem;
-	}
-
 	.report-summary {
 		display: flex;
 		flex-wrap: wrap;
@@ -402,19 +367,6 @@
 		margin: 0;
 		font-size: 1.5rem;
 		overflow-wrap: break-word;
-	}
-
-	.report-meta {
-		margin: 0.35rem 0 0;
-		color: var(--secondary);
-		font-size: 0.86rem;
-	}
-
-	.report-caveat {
-		max-width: 70ch;
-		margin: 0.6rem 0 0;
-		color: var(--muted-color);
-		font-size: 0.82rem;
 	}
 
 	.comparison-badge {
@@ -475,26 +427,14 @@
 	}
 
 	.coverage-panel,
-	.gate,
-	.next-actions {
+	.gate {
 		padding: 1.5rem;
 		border: 1px solid var(--border-color);
 		border-radius: 12px;
 		background: #fffdf8;
 	}
 
-	.panel-heading {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-bottom: 0.75rem;
-	}
-
-	.panel-heading h2,
-	.gate h2,
-	.next-actions h2 {
+	.gate h2 {
 		margin: 0;
 		font-size: 1.35rem;
 	}
@@ -575,16 +515,6 @@
 		padding-left: 1.1rem;
 	}
 
-	.next-actions h2 {
-		margin-bottom: 0.9rem;
-	}
-
-	.action-links {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.8rem;
-	}
-
 	.action-card {
 		display: flex;
 		flex-direction: column;
@@ -612,8 +542,7 @@
 	}
 
 	@media (max-width: 900px) {
-		.coverage-summary,
-		.action-links {
+		.coverage-summary {
 			grid-template-columns: 1fr;
 		}
 	}
@@ -622,14 +551,8 @@
 		.report-summary,
 		.coverage-summary,
 		.coverage-panel,
-		.gate,
-		.next-actions {
+		.gate {
 			padding: 1rem;
-		}
-
-		.selection-note {
-			width: 100%;
-			margin-left: 0;
 		}
 	}
 </style>

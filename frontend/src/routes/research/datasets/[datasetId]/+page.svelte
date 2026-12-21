@@ -560,13 +560,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.state-block {
-		padding: 1rem;
-		border: 1px dashed var(--border-color);
-		border-radius: 8px;
-		background: var(--surface-subtle);
-	}
-
 	.state-block h3 {
 		margin: 0 0 0.4rem;
 		font-size: 1.05rem;
@@ -576,12 +569,6 @@
 		margin: 0 0 0.7rem;
 		color: var(--secondary);
 		font-size: 0.86rem;
-	}
-
-	.text-link {
-		color: var(--teal);
-		font-weight: 700;
-		text-underline-offset: 2px;
 	}
 
 	.next-links {

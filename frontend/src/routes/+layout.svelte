@@ -2,6 +2,7 @@
 	import { setContext } from 'svelte';
 	import favicon from '$lib/assets/favicon.svg';
 	import { createChatState } from '$lib/conversation-state.svelte';
+	import '$lib/styles/research.css';
 
 	let { children } = $props();
 

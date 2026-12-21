@@ -138,13 +138,6 @@
 		gap: 0.25rem;
 	}
 
-	.eyebrow {
-		font-size: 0.8rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: var(--muted-color);
-	}
-
 	h1 {
 		font-size: 2rem;
 		line-height: 1.1;
