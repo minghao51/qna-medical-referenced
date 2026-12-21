@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatDecimal } from '$lib/utils/eval';
+	import { boundedPercent, formatCount } from '$lib/utils/format';
 	import type { CoverageState, MetricCoverage } from '$lib/types';
 
 	type Props = {
@@ -15,21 +16,10 @@
 		inconsistent: 'Inconsistent'
 	};
 
-	function count(value: number | null): string {
-		return typeof value === 'number' && Number.isFinite(value)
-			? value.toLocaleString('en-US')
-			: 'N/A';
-	}
-
-	function percent(part: number | null, whole: number | null): number {
-		if (typeof part !== 'number' || typeof whole !== 'number' || whole <= 0) return 0;
-		return Math.min(100, Math.max(0, (part / whole) * 100));
-	}
-
 	function barLabel(metric: MetricCoverage): string {
 		const skipped =
-			metric.skipped_slots === null ? '' : `, ${count(metric.skipped_slots)} skipped`;
-		return `${metric.label}: ${count(metric.measured_slots)} measured, ${count(metric.failed_slots)} failed, ${count(metric.expected_slots)} expected${skipped}`;
+			metric.skipped_slots === null ? '' : `, ${formatCount(metric.skipped_slots, 'N/A')} skipped`;
+		return `${metric.label}: ${formatCount(metric.measured_slots, 'N/A')} measured, ${formatCount(metric.failed_slots, 'N/A')} failed, ${formatCount(metric.expected_slots, 'N/A')} expected${skipped}`;
 	}
 </script>
 
@@ -59,12 +49,12 @@
 						<span class="metric-mean">{formatDecimal(metric.mean, 4)}</span>
 					</td>
 					<td data-label="Measured / expected">
-						<span class="metric-count">{count(metric.measured_slots)} / {count(metric.expected_slots)}</span>
+						<span class="metric-count">{formatCount(metric.measured_slots, 'N/A')} / {formatCount(metric.expected_slots, 'N/A')}</span>
 					</td>
 					<td data-label="Failed">
-						<span class="metric-failed">{count(metric.failed_slots)}</span>
+						<span class="metric-failed">{formatCount(metric.failed_slots, 'N/A')}</span>
 						{#if metric.skipped_slots !== null && metric.skipped_slots > 0}
-							<span class="metric-extra">{count(metric.skipped_slots)} skipped</span>
+							<span class="metric-extra">{formatCount(metric.skipped_slots, 'N/A')} skipped</span>
 						{/if}
 					</td>
 					<td data-label="Coverage">
@@ -75,11 +65,11 @@
 						>
 							<span
 								class="bar-measured"
-								style={`width:${percent(metric.measured_slots, metric.expected_slots)}%`}
+								style={`width:${boundedPercent(metric.measured_slots, metric.expected_slots)}%`}
 							></span>
 							<span
 								class="bar-failed"
-								style={`width:${percent(metric.failed_slots, metric.expected_slots)}%`}
+								style={`width:${boundedPercent(metric.failed_slots, metric.expected_slots)}%`}
 							></span>
 						</div>
 						<span class="coverage-state" class:partial={metric.coverage_state === 'partial'}>

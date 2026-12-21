@@ -4,7 +4,8 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
-	import { getResearchDatasets } from '$lib/utils/api';
+	import { getResearchDatasets, isUnauthorized } from '$lib/utils/api';
+	import { formatCount } from '$lib/utils/format';
 	import type { ResearchCatalogEntry, ResearchCatalogResponse } from '$lib/types';
 
 	type LoadState = 'loading' | 'available' | 'unauthorized' | 'error';
@@ -16,16 +17,6 @@
 	const entries = $derived(catalog?.datasets ?? []);
 	const overlap = $derived(catalog?.overlap?.[0] ?? null);
 	const reviewEntry = $derived(entries.find((entry) => entry.catalog_id === 'd11-review') ?? null);
-
-	function isUnauthorized(message: string): boolean {
-		return /401|x-api-key|missing .*key/i.test(message);
-	}
-
-	function count(value: number | null | undefined): string {
-		return typeof value === 'number' && Number.isFinite(value)
-			? value.toLocaleString('en-US')
-			: 'N/A';
-	}
 
 	function quantity(entry: ResearchCatalogEntry): string {
 		if (entry.kind === 'retrieval_index') return 'Live inventory reference';
@@ -40,8 +31,8 @@
 						: entry.record_unit === 'row'
 							? 'rows'
 							: 'chunks';
-		const turns = entry.turn_count !== null ? ` · ${count(entry.turn_count)} turns` : '';
-		return `${count(entry.record_count)} ${unit}${turns}`;
+		const turns = entry.turn_count !== null ? ` · ${formatCount(entry.turn_count, 'N/A')} turns` : '';
+		return `${formatCount(entry.record_count, 'N/A')} ${unit}${turns}`;
 	}
 
 	function stateLabel(entry: ResearchCatalogEntry): string {
@@ -132,11 +123,11 @@
 						<section class="overlap-card" aria-labelledby="overlap-title">
 							<p class="eyebrow">Overlap alert / exact stored query text</p>
 							<h2 id="overlap-title">
-								{count(overlap.intersection_unique_query_count)} queries overlap exactly.
+								{formatCount(overlap.intersection_unique_query_count, 'N/A')} queries overlap exactly.
 							</h2>
 							<p>
-								All {count(overlap.right_unique_query_count)} expanded-fixture questions also
-								occur in the {count(overlap.left_unique_query_count)}-question all-query file.
+								All {formatCount(overlap.right_unique_query_count, 'N/A')} expanded-fixture questions also
+								occur in the {formatCount(overlap.left_unique_query_count, 'N/A')}-question all-query file.
 								These are not independent samples.
 							</p>
 							<p class="revisions">
@@ -151,11 +142,11 @@
 					{#if reviewEntry?.availability === 'available'}
 						<section class="review-card" aria-labelledby="review-title">
 							<p class="eyebrow">Separate review set</p>
-							<h2 id="review-title">{count(reviewEntry.record_count)} frozen cases</h2>
+							<h2 id="review-title">{formatCount(reviewEntry.record_count, 'N/A')} frozen cases</h2>
 							<p>
 								{reviewEntry.split_counts
 									? Object.entries(reviewEntry.split_counts)
-											.map(([key, value]) => `${count(value)} ${key}`)
+											.map(([key, value]) => `${formatCount(value, 'N/A')} ${key}`)
 											.join(' · ')
 									: 'Answerability counts unavailable'}
 							</p>

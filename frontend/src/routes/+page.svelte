@@ -6,9 +6,19 @@
 	import {
 		getDocuments,
 		getExperiments,
-		getExperimentResults
+		getExperimentResults,
+		isUnauthorized
 	} from '$lib/utils/api';
 	import { formatDecimal } from '$lib/utils/eval';
+	import {
+		WORKSPACE_SOURCE_TYPE_LABELS,
+		labelOrDefault
+	} from '$lib/utils/labels';
+	import {
+		boundedPercent,
+		formatCount,
+		formatReportDate
+	} from '$lib/utils/format';
 	import { normalizeLegacyArchive } from '$lib/utils/research';
 	import type {
 		DocumentListResponse,
@@ -30,42 +40,10 @@
 
 	const preferredReportId = 'medical_semantic_chunking_exp';
 
-	function isUnauthorized(message: string): boolean {
-		return /401|x-api-key|missing .*key/i.test(message);
-	}
-
-	function formatCount(value: number | null | undefined): string {
-		return typeof value === 'number' && Number.isFinite(value)
-			? value.toLocaleString('en-US')
-			: 'N/A';
-	}
-
-	function formatReportDate(value: string | null): string {
-		if (!value) return 'Date not provided';
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return value;
-		return date.toLocaleDateString('en-GB', {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric'
-		});
-	}
-
 	function sourceTypeLabel(type: string): string {
-		const labels: Record<string, string> = {
-			pdf: 'PDF',
-			html: 'HTML',
-			markdown: 'Markdown',
-			reference_csv: 'Lab reference',
-			csv: 'Lab reference',
-			reference: 'Lab reference'
-		};
-		return labels[type] ?? type.replace(/_/g, ' ');
-	}
-
-	function percent(part: number | null | undefined, whole: number | null | undefined): number {
-		if (typeof part !== 'number' || typeof whole !== 'number' || whole <= 0) return 0;
-		return Math.min(100, Math.max(0, (part / whole) * 100));
+		return labelOrDefault(type, WORKSPACE_SOURCE_TYPE_LABELS, (value) =>
+			value.replace(/_/g, ' ')
+		);
 	}
 
 	const baseline = $derived(
@@ -186,31 +164,31 @@
 							<p class="metric-value">{formatDecimal(faithfulness.mean, 4)}</p>
 						</div>
 						<div class="metric-counts">
-							<span>{formatCount(faithfulness.measured_slots)} measured</span>
-							<span>{formatCount(faithfulness.failed_slots)} failed</span>
-							<span>{formatCount(faithfulness.expected_slots)} expected</span>
+							<span>{formatCount(faithfulness.measured_slots, 'N/A')} measured</span>
+							<span>{formatCount(faithfulness.failed_slots, 'N/A')} failed</span>
+							<span>{formatCount(faithfulness.expected_slots, 'N/A')} expected</span>
 						</div>
 					</div>
 
 					<div
 						class="coverage-bar"
 						role="img"
-						aria-label={`Faithfulness coverage: ${formatCount(faithfulness.measured_slots)} measured, ${formatCount(faithfulness.failed_slots)} failed, ${formatCount(faithfulness.expected_slots)} expected`}
+						aria-label={`Faithfulness coverage: ${formatCount(faithfulness.measured_slots, 'N/A')} measured, ${formatCount(faithfulness.failed_slots, 'N/A')} failed, ${formatCount(faithfulness.expected_slots, 'N/A')} expected`}
 					>
 						<span
 							class="bar-measured"
-							style={`width:${percent(faithfulness.measured_slots, faithfulness.expected_slots)}%`}
+							style={`width:${boundedPercent(faithfulness.measured_slots, faithfulness.expected_slots)}%`}
 						></span>
 						<span
 							class="bar-failed"
-							style={`width:${percent(faithfulness.failed_slots, faithfulness.expected_slots)}%`}
+							style={`width:${boundedPercent(faithfulness.failed_slots, faithfulness.expected_slots)}%`}
 						></span>
 					</div>
 
 					<p class="coverage-note">
 						Read coverage before comparing quality. Across six answer metrics,
-						{formatCount(totals?.measured_slots)} of {formatCount(totals?.expected_slots)} slots were
-						measured and {formatCount(totals?.failed_slots)} failed. The archived winner is
+						{formatCount(totals?.measured_slots, 'N/A')} of {formatCount(totals?.expected_slots, 'N/A')} slots were
+						measured and {formatCount(totals?.failed_slots, 'N/A')} failed. The archived winner is
 						historical, not current eligibility.
 					</p>
 
@@ -309,7 +287,7 @@
 					<LoadingSkeleton count={1} type="card" />
 				{:else if corpusState === 'available'}
 					<p class="corpus-total">
-						{formatCount(corpusTotal)} indexed chunks · counts, not publications
+						{formatCount(corpusTotal, 'N/A')} indexed chunks · counts, not publications
 					</p>
 					{#if corpusEntries.length > 0}
 						<dl class="corpus-counts">
@@ -318,9 +296,9 @@
 									<dt>{sourceTypeLabel(type)}</dt>
 									<dd>
 										<span class="corpus-bar" aria-hidden="true">
-											<span style={`width:${percent(count, maxCorpusCount)}%`}></span>
+											<span style={`width:${boundedPercent(count, maxCorpusCount)}%`}></span>
 										</span>
-										<strong>{formatCount(count)}</strong>
+										<strong>{formatCount(count, 'N/A')}</strong>
 									</dd>
 								</div>
 							{/each}

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { RetrievedDocument } from '$lib/types';
 	import { getDomainType, getDomainCredibilityScore } from '$lib/confidenceCalculator';
+	import { formatScore } from '$lib/utils/format';
 	import { getSafeExternalUrl } from '$lib/utils/url';
 	import SourceQualityIndicator from './SourceQualityIndicator.svelte';
 	import MetricBar from './MetricBar.svelte';
@@ -17,10 +18,6 @@
 	const domainType = $derived(document.domain_type || getDomainType(document.domain || document.source));
 	const credibilityScore = $derived(getDomainCredibilityScore(domainType));
 	const safeSourceUrl = $derived(getSafeExternalUrl(document.source_url || document.source));
-
-	function formatScore(score: number): string {
-		return (score * 100).toFixed(1);
-	}
 
 	function getRelevantSnippets(content: string, query: string): string[] {
 		if (!query || !content) return [];

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ResearchCatalogEntry, ResearchCatalogOverlap } from '$lib/types';
+	import { formatCount } from '$lib/utils/format';
 
 	type Props = {
 		entry: ResearchCatalogEntry;
@@ -13,12 +14,6 @@
 			(item) => item.left_catalog_id === entry.catalog_id || item.right_catalog_id === entry.catalog_id
 		) ?? null
 	);
-
-	function count(value: number | null): string {
-		return typeof value === 'number' && Number.isFinite(value)
-			? value.toLocaleString('en-US')
-			: 'N/A';
-	}
 
 	function unitLabel(): string {
 		if (!entry.record_count || entry.record_count === 1) return entry.record_unit;
@@ -85,12 +80,12 @@
 			<h2 id="summary-title">Current-file inventory</h2>
 			<div class="summary-grid">
 				<div>
-					<p class="figure">{count(entry.record_count)}</p>
+					<p class="figure">{formatCount(entry.record_count, 'N/A')}</p>
 					<p class="figure-label">{unitLabel()}</p>
 				</div>
 				{#if entry.turn_count !== null}
 					<div>
-						<p class="figure">{count(entry.turn_count)}</p>
+						<p class="figure">{formatCount(entry.turn_count, 'N/A')}</p>
 						<p class="figure-label">stored turns</p>
 					</div>
 				{/if}
@@ -115,7 +110,7 @@
 							<span class="split-bar" aria-hidden="true">
 								<span style={`width:${splitWidth(value)}%`}></span>
 							</span>
-							<span class="split-count">{count(value)}</span>
+							<span class="split-count">{formatCount(value, 'N/A')}</span>
 						</li>
 					{/each}
 				</ul>
@@ -130,7 +125,7 @@
 						{#each confidenceEntries() as [label, value]}
 							<div>
 								<dt>{label}</dt>
-								<dd>{count(value)}</dd>
+								<dd>{formatCount(value, 'N/A')}</dd>
 							</div>
 						{/each}
 					</dl>
@@ -147,7 +142,7 @@
 						{#each reviewEntries() as [status, value]}
 							<div>
 								<dt>{status}</dt>
-								<dd>{count(value)}</dd>
+								<dd>{formatCount(value, 'N/A')}</dd>
 							</div>
 						{/each}
 					</dl>
@@ -156,7 +151,7 @@
 				{/if}
 				{#if entry.review_status_missing_count !== null}
 					<p class="note">
-						{count(entry.review_status_missing_count)} record(s) carry no stored review status.
+						{formatCount(entry.review_status_missing_count, 'N/A')} record(s) carry no stored review status.
 						No normalized default is presented as stored data.
 					</p>
 				{/if}
@@ -189,11 +184,11 @@
 			<section class="overlap" aria-labelledby="overlap-title">
 				<p class="eyebrow">Overlap alert / exact stored query text</p>
 				<h2 id="overlap-title">
-					{count(relevantOverlap.intersection_unique_query_count)} queries overlap exactly.
+					{formatCount(relevantOverlap.intersection_unique_query_count, 'N/A')} queries overlap exactly.
 				</h2>
 				<p>
-					{relevantOverlap.left_catalog_id} ({count(relevantOverlap.left_unique_query_count)})
-					and {relevantOverlap.right_catalog_id} ({count(relevantOverlap.right_unique_query_count)})
+					{relevantOverlap.left_catalog_id} ({formatCount(relevantOverlap.left_unique_query_count, 'N/A')})
+					and {relevantOverlap.right_catalog_id} ({formatCount(relevantOverlap.right_unique_query_count, 'N/A')})
 					share this intersection. These are not independent samples. Matching text does not
 					prove identical labels, corpus bytes or benchmark identity.
 				</p>

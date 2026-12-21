@@ -9,8 +9,10 @@
 	import {
 		getResearchDataset,
 		getResearchDatasetCases,
-		getResearchDatasets
+		getResearchDatasets,
+		isUnauthorized
 	} from '$lib/utils/api';
+	import { createRequestSequence } from '$lib/utils/client-resource';
 	import type {
 		ResearchCatalogCase,
 		ResearchCatalogCasesResponse,
@@ -33,14 +35,10 @@
 	let cases = $state<ResearchCatalogCase[]>([]);
 	let caseTotal = $state(0);
 	let selectedIndex = $state(0);
-	let entrySequence = 0;
-	let caseSequence = 0;
+	const entrySequence = createRequestSequence();
+	const caseSequence = createRequestSequence();
 
 	const selectedCase = $derived(cases[selectedIndex] ?? null);
-
-	function isUnauthorized(message: string): boolean {
-		return /401|x-api-key|missing .*key/i.test(message);
-	}
 
 	function datasetId(): string {
 		return page.params.datasetId ?? '';
@@ -83,7 +81,7 @@
 	}
 
 	async function loadCases(revision: string) {
-		const token = ++caseSequence;
+		const token = caseSequence.next();
 		caseState = 'loading';
 		casesError = '';
 		try {
@@ -92,14 +90,14 @@
 				limit: 100,
 				offset: 0
 			});
-			if (token !== caseSequence) return;
+			if (!caseSequence.isCurrent(token)) return;
 			cases = response.items;
 			caseTotal = response.total;
 			const requested = requestedCaseOrdinal();
 			selectedIndex = requested !== null && requested < cases.length ? requested : 0;
 			caseState = 'available';
 		} catch (error) {
-			if (token !== caseSequence) return;
+			if (!caseSequence.isCurrent(token)) return;
 			const message = error instanceof Error ? error.message : 'Case rows unavailable.';
 			casesError = message;
 			caseState = /catalog_revision_changed/.test(message) ? 'revision_changed' : 'error';
@@ -107,7 +105,7 @@
 	}
 
 	async function loadEntry() {
-		const token = ++entrySequence;
+		const token = entrySequence.next();
 		loadState = 'loading';
 		errorMessage = '';
 		const id = datasetId();
@@ -117,7 +115,7 @@
 		}
 		try {
 			const detail = await getResearchDataset<ResearchCatalogEntry>(id);
-			if (token !== entrySequence) return;
+			if (!entrySequence.isCurrent(token)) return;
 			entry = detail;
 			loadState = 'available';
 			await loadOverlap();
@@ -131,7 +129,7 @@
 				caseState = 'idle';
 			}
 		} catch (error) {
-			if (token !== entrySequence) return;
+			if (!entrySequence.isCurrent(token)) return;
 			const message = error instanceof Error ? error.message : 'The dataset is unavailable.';
 			errorMessage = message;
 			loadState = isUnauthorized(message)
@@ -143,7 +141,7 @@
 	}
 
 	async function refreshDataset() {
-		caseSequence += 1;
+		caseSequence.invalidate();
 		cases = [];
 		caseTotal = 0;
 		selectedIndex = 0;

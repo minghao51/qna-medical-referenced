@@ -5,8 +5,10 @@
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import MeasurementCoverage from '$lib/components/MeasurementCoverage.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
-	import { getExperiments, getExperimentResults } from '$lib/utils/api';
+	import { getExperiments, getExperimentResults, isUnauthorized } from '$lib/utils/api';
+	import { createRequestSequence } from '$lib/utils/client-resource';
 	import { formatDecimal, formatPercent } from '$lib/utils/eval';
+	import { formatCount, formatReportDate } from '$lib/utils/format';
 	import { normalizeLegacyArchive } from '$lib/utils/research';
 	import type {
 		ExperimentListResponse,
@@ -26,7 +28,7 @@
 	let selectedReportId = $state('');
 	let report = $state<ExperimentReport | null>(null);
 	let archive = $state<LegacyArchiveProjection | null>(null);
-	let requestSequence = 0;
+	const requestSequence = createRequestSequence();
 
 	const availableReports = $derived(
 		(list?.reports ?? []).filter(
@@ -47,27 +49,6 @@
 			: null
 	);
 
-	function isUnauthorized(message: string): boolean {
-		return /401|x-api-key|missing .*key/i.test(message);
-	}
-
-	function formatCount(value: number | null | undefined): string {
-		return typeof value === 'number' && Number.isFinite(value)
-			? value.toLocaleString('en-US')
-			: 'N/A';
-	}
-
-	function formatReportDate(value: string | null | undefined): string {
-		if (!value) return 'Date not provided';
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return value;
-		return date.toLocaleDateString('en-GB', {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric'
-		});
-	}
-
 	function requestedReportFromUrl(): string | null {
 		if (typeof window === 'undefined') return null;
 		const requested = new URLSearchParams(window.location.search).get('report');
@@ -84,14 +65,14 @@
 	}
 
 	async function loadReport(reportId: string) {
-		const token = ++requestSequence;
+		const token = requestSequence.next();
 		loadState = 'loading';
 		errorMessage = '';
 		report = null;
 		archive = null;
 		try {
 			const payload = await getExperimentResults<ExperimentReport>(reportId);
-			if (token !== requestSequence) return;
+			if (!requestSequence.isCurrent(token)) return;
 			const projection = normalizeLegacyArchive(payload);
 			if (
 				projection.schema_kind !== 'legacy_feature_addition' ||
@@ -104,7 +85,7 @@
 			archive = projection;
 			loadState = 'available';
 		} catch (error) {
-			if (token !== requestSequence) return;
+			if (!requestSequence.isCurrent(token)) return;
 			const message =
 				error instanceof Error ? error.message : 'The archived evaluation could not be read.';
 			errorMessage = message;
@@ -229,7 +210,7 @@
 					<p class="eyebrow">Degraded measurement</p>
 					<h2 id="report-title">{#each (archive.report_id ?? '').split('_') as part, index}{#if index > 0}_{/if}{part}<wbr />{/each}</h2>
 					<p class="report-meta">
-						Baseline · {formatCount(baseline.query_count)} queries · {formatReportDate(
+						Baseline · {formatCount(baseline.query_count, 'N/A')} queries · {formatReportDate(
 							report?.timestamp
 						)} · archived aggregate
 					</p>
@@ -248,17 +229,17 @@
 				<div class="summary-figure">
 					<p class="summary-label" id="coverage-summary-title">Measurement slots</p>
 					<p class="summary-value">
-						{formatCount(totals?.measured_slots)} / {formatCount(totals?.expected_slots)}
+						{formatCount(totals?.measured_slots, 'N/A')} / {formatCount(totals?.expected_slots, 'N/A')}
 					</p>
 					<p class="summary-detail">
-						{formatCount(totals?.failed_slots)} failed ·
+						{formatCount(totals?.failed_slots, 'N/A')} failed ·
 						{errorRate === null ? 'N/A' : formatPercent(errorRate)}
 						error rate
 					</p>
 				</div>
 				<div class="summary-copy">
 					<p>
-						{metrics.length} answer metrics × {formatCount(baseline.query_count)} queries.
+						{metrics.length} answer metrics × {formatCount(baseline.query_count, 'N/A')} queries.
 						These are metric slots, not patient cases.
 					</p>
 					<p>

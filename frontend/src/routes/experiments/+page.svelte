@@ -8,6 +8,7 @@
 	import EvalSection from '$lib/components/EvalSection.svelte';
 	import { getExperiments, getExperimentResults, getExperimentConfig } from '$lib/utils/api';
 	import { calculateMetricDelta, metricNumber } from '$lib/utils/eval';
+	import { formatMetricValue } from '$lib/utils/format';
 	import { primaryMetricKey } from '$lib/utils/research';
 	import type {
 		ExperimentListResponse,
@@ -32,10 +33,6 @@
 			return counts;
 		}, {})
 	);
-
-	function fmtNum(value: unknown): string {
-		return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—';
-	}
 
 	function getChartData(
 		baseline: ExperimentVariantResult,
@@ -247,12 +244,12 @@
 												{@const baseRaw = (report.baseline.metrics as Record<string, unknown>)[key]}
 												<tr>
 													<td class="metric-label">{key}</td>
-													<td>{fmtNum(baseRaw)}</td>
+													<td>{formatMetricValue(baseRaw, { digits: 4, missing: '—' })}</td>
 													{#each report.variants as v}
 														{@const varRaw = (v.metrics as Record<string, unknown>)[key]}
 														{@const delta = calculateMetricDelta(key, baseRaw, varRaw)}
 														<td class:improved={delta.favorability === 'improved'} class:worsened={delta.favorability === 'worsened'}>
-															{fmtNum(varRaw)}
+															{formatMetricValue(varRaw, { digits: 4, missing: '—' })}
 															{#if delta.absolute !== null && delta.absolute !== 0}
 																<span class="delta-tag">{delta.absolute_label} / {delta.relative_label}</span>
 															{/if}

@@ -11,6 +11,7 @@
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { getFullAblationResults } from '$lib/utils/api';
+	import { formatMetricValue } from '$lib/utils/format';
 	import type { FullAblationResponse, FullAblationRun } from '$lib/types';
 
 	type DimensionKey = 'all' | 'pdf_extraction' | 'html_extraction' | 'chunking_strategy' | 'chunk_size' | 'retrieval' | 'combined';
@@ -131,7 +132,14 @@
 	const deltaLabel = (delta?: number) => {
 		if (delta == null) return '';
 		const sign = delta >= 0 ? '+' : '';
-		return `${sign}${(delta * 100).toFixed(1)}%`;
+		return `${sign}${formatMetricValue(delta * 100, { digits: 1, suffix: '%', missing: '' })}`;
+	};
+
+	const formatLatency = (value?: number) => {
+		if (!value) return '—';
+		return Number.isInteger(value)
+			? formatMetricValue(value, { digits: 0, suffix: 'ms', missing: '—' })
+			: `${value}ms`;
 	};
 
 	onMount(async () => {
@@ -201,7 +209,7 @@
 			{#each data.runs.slice(0, 3) as run, i}
 				<MetricTile
 					label={'#{i + 1} ' + run.variant}
-					value={run.ndcg_at_k?.toFixed(4) ?? '—'}
+					value={formatMetricValue(run.ndcg_at_k, { digits: 4, missing: '—' })}
 					quiet={i > 0}
 				/>
 			{/each}
@@ -292,14 +300,14 @@
 									{/if}
 								</td>
 								<td>{run.chunks_attempted ?? '—'}</td>
-								<td class="metric">{run.ndcg_at_k?.toFixed(4) ?? '—'}</td>
+								<td class="metric">{formatMetricValue(run.ndcg_at_k, { digits: 4, missing: '—' })}</td>
 								<td class="delta" class:positive={run.delta_ndcg != null && run.delta_ndcg > 0} class:negative={run.delta_ndcg != null && run.delta_ndcg < 0}>
 									{deltaLabel(run.delta_ndcg)}
 								</td>
-								<td class="metric">{run.mrr?.toFixed(4) ?? '—'}</td>
-								<td class="metric">{run.hit_rate_at_k?.toFixed(4) ?? '—'}</td>
-								<td class="metric">{run.precision_at_k?.toFixed(4) ?? '—'}</td>
-								<td>{run.latency_p50_ms ? run.latency_p50_ms + 'ms' : '—'}</td>
+								<td class="metric">{formatMetricValue(run.mrr, { digits: 4, missing: '—' })}</td>
+								<td class="metric">{formatMetricValue(run.hit_rate_at_k, { digits: 4, missing: '—' })}</td>
+								<td class="metric">{formatMetricValue(run.precision_at_k, { digits: 4, missing: '—' })}</td>
+								<td>{formatLatency(run.latency_p50_ms)}</td>
 							</tr>
 						{/each}
 					</tbody>

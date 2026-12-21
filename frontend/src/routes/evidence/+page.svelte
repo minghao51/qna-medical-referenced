@@ -4,6 +4,7 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import { getDocuments } from '$lib/utils/api';
+	import { formatCount } from '$lib/utils/format';
 	import type { DocumentListItem, DocumentListResponse } from '$lib/types';
 
 	const compactPageSize = 12;
@@ -32,12 +33,6 @@
 	});
 	const rangeStart = $derived(total === 0 ? 0 : offset + 1);
 	const rangeEnd = $derived(Math.min(offset + items.length, total));
-
-	function formatCount(value: number | null | undefined): string {
-		return typeof value === 'number' && Number.isFinite(value)
-			? value.toLocaleString('en-US')
-			: 'unavailable';
-	}
 
 	function sourceLabel(item: DocumentListItem): string {
 		return item.display_label || item.canonical_label || item.logical_name || item.source || 'Unknown source';
@@ -154,7 +149,7 @@
 				<LoadingSkeleton count={1} type="row" />
 			{:else if globalCounts}
 				<button type="button" class="pill" class:active={!filterType} onclick={() => selectType('')}>
-					All ({formatCount(globalAll)})
+					All ({formatCount(globalAll, 'unavailable')})
 				</button>
 				{#each globalEntries as [type, count]}
 					<button
@@ -163,7 +158,7 @@
 						class:active={filterType === type}
 						onclick={() => selectType(type)}
 					>
-						{typeLabel(type)} ({formatCount(count)})
+						{typeLabel(type)} ({formatCount(count, 'unavailable')})
 					</button>
 				{/each}
 			{:else}
@@ -204,18 +199,18 @@
 		{:else}
 			<div class="result-summary">
 				<p>
-					Showing {formatCount(rangeStart)}–{formatCount(rangeEnd)} of {formatCount(total)}
+					Showing {formatCount(rangeStart, 'unavailable')}–{formatCount(rangeEnd, 'unavailable')} of {formatCount(total, 'unavailable')}
 					{#if filterType}
 						filtered chunks ({typeLabel(filterType)})
 					{:else}
 						chunks
 					{/if}
 					{#if globalAll !== null && filterType}
-						· All index {formatCount(globalAll)}
+						· All index {formatCount(globalAll, 'unavailable')}
 					{/if}
 				</p>
 				{#if filteredCounts && Object.keys(filteredCounts).length > 0 && filterType}
-					<p class="filtered-note">Filtered counts: {typeLabel(filterType)} ({formatCount(total)})</p>
+					<p class="filtered-note">Filtered counts: {typeLabel(filterType)} ({formatCount(total, 'unavailable')})</p>
 				{/if}
 			</div>
 
@@ -266,7 +261,7 @@
 					Previous
 				</button>
 				<span>
-					{formatCount(offset + 1)}–{formatCount(Math.min(offset + pageSize, total))} of {formatCount(total)}
+					{formatCount(offset + 1, 'unavailable')}–{formatCount(Math.min(offset + pageSize, total), 'unavailable')} of {formatCount(total, 'unavailable')}
 				</span>
 				<button
 					type="button"

@@ -2,12 +2,32 @@ import { test, expect } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { formatPercent as formatModulePercent, formatScore } from '../src/lib/utils/format';
+import {
+	boundedPercent,
+	formatCount,
+	formatMetricValue,
+	formatReportDate,
+	formatScore
+} from '../src/lib/utils/format';
 import { getSafeExternalUrl } from '../src/lib/utils/url';
+import { createRequestSequence } from '../src/lib/utils/client-resource';
 import { calculateHealthScore, getHealthColor, getHealthGrade } from '../src/lib/utils/health-score';
 import * as evalUtils from '../src/lib/utils/eval';
 import * as exportUtils from '../src/lib/utils/export';
-import { chatFetchRequest } from '../src/lib/utils/api';
+import {
+	ApiError,
+	apiErrorFromResponse,
+	chatFetchRequest,
+	isUnauthorized,
+	parseApiError
+} from '../src/lib/utils/api';
+import {
+	CHAT_SOURCE_TYPE_LABELS,
+	SOURCE_CLASS_LABELS,
+	WORKSPACE_SOURCE_TYPE_LABELS,
+	labelOrDefault,
+	titleCase
+} from '../src/lib/utils/labels';
 import type { AblationRun, EvaluationHistoryRun, EvaluationResponse } from '../src/lib/types';
 
 type ApiModule = typeof import('../src/lib/utils/api');
@@ -60,22 +80,179 @@ test.describe('format.ts', () => {
 		expect(formatScore(1.234)).toBe('123.4');
 	});
 
-	test('formats percent values with default and explicit digits', () => {
-		expect(formatModulePercent(0.5)).toBe('50.0%');
-		expect(formatModulePercent(0.5, 0)).toBe('50%');
-		expect(formatModulePercent(0.12345, 3)).toBe('12.345%');
-		expect(formatModulePercent(0)).toBe('0.0%');
-		expect(formatModulePercent(-0.5)).toBe('-50.0%');
-	});
-
 	test('pins current non-finite and nullish behavior', () => {
 		expect(formatScore(NaN)).toBe('NaN');
 		expect(formatScore(Infinity)).toBe('Infinity');
 		expect(formatScore(null as unknown as number)).toBe('0.0');
 		expect(formatScore(undefined as unknown as number)).toBe('NaN');
-		expect(formatModulePercent(NaN)).toBe('NaN%');
-		expect(formatModulePercent(null as unknown as number)).toBe('0.0%');
-		expect(formatModulePercent(undefined as unknown as number)).toBe('NaN%');
+	});
+
+	test('formatCount uses en-US grouping and the required missing literal', () => {
+		expect(formatCount(0, 'N/A')).toBe('0');
+		expect(formatCount(1306, 'N/A')).toBe('1,306');
+		expect(formatCount(2473, 'N/A')).toBe('2,473');
+		expect(formatCount(1234.5, 'N/A')).toBe('1,234.5');
+		expect(formatCount(-1234.5, 'N/A')).toBe('-1,234.5');
+		expect(formatCount(2473, 'unavailable')).toBe('2,473');
+
+		expect(formatCount(null, 'N/A')).toBe('N/A');
+		expect(formatCount(undefined, 'N/A')).toBe('N/A');
+		expect(formatCount(NaN, 'N/A')).toBe('N/A');
+		expect(formatCount(Infinity, 'N/A')).toBe('N/A');
+		expect(formatCount(null, 'unavailable')).toBe('unavailable');
+		expect(formatCount(undefined, 'unavailable')).toBe('unavailable');
+		expect(formatCount(NaN, 'unavailable')).toBe('unavailable');
+		expect(formatCount(Infinity, 'unavailable')).toBe('unavailable');
+		expect(formatCount(null, '')).toBe('');
+		expect(formatCount('12' as unknown as number, 'N/A')).toBe('N/A');
+	});
+
+	test('boundedPercent clamps and treats non-positive denominators as zero', () => {
+		expect(boundedPercent(15, 57)).toBeCloseTo((15 / 57) * 100, 10);
+		expect(boundedPercent(342, 342)).toBe(100);
+		expect(boundedPercent(0, 57)).toBe(0);
+		expect(boundedPercent(-5, 10)).toBe(0);
+		expect(boundedPercent(15, 10)).toBe(100);
+		expect(boundedPercent(5, 0)).toBe(0);
+		expect(boundedPercent(5, -1)).toBe(0);
+		expect(boundedPercent(null, 10)).toBe(0);
+		expect(boundedPercent(undefined, 10)).toBe(0);
+		expect(boundedPercent(5, null)).toBe(0);
+		expect(boundedPercent(5, undefined)).toBe(0);
+		expect(boundedPercent(Infinity, 10)).toBe(100);
+		expect(boundedPercent(5, Infinity)).toBe(0);
+		expect(Number.isNaN(boundedPercent(NaN, 10))).toBe(true);
+		expect(Number.isNaN(boundedPercent(5, NaN))).toBe(true);
+	});
+
+	test('formatReportDate handles missing, valid and invalid dates', () => {
+		expect(formatReportDate(null)).toBe('Date not provided');
+		expect(formatReportDate(undefined)).toBe('Date not provided');
+		expect(formatReportDate('')).toBe('Date not provided');
+
+		const noonLocal = new Date(2026, 3, 18, 12, 0, 0);
+		expect(formatReportDate(noonLocal.toISOString())).toBe('18 Apr 2026');
+		expect(formatReportDate('2026-04-18T12:00:00')).toBe('18 Apr 2026');
+		expect(formatReportDate('not-a-date')).toBe('not-a-date');
+	});
+
+	test('formatMetricValue honors explicit digits, suffix and missing literal', () => {
+		expect(formatMetricValue(0.5, { digits: 4, missing: '—' })).toBe('0.5000');
+		expect(formatMetricValue(0, { digits: 4, missing: '—' })).toBe('0.0000');
+		expect(formatMetricValue(0.6596215, { digits: 4, missing: '—' })).toBe('0.6596');
+		expect(formatMetricValue(-0.12345, { digits: 2, missing: '—' })).toBe('-0.12');
+		expect(formatMetricValue(226, { digits: 0, suffix: 'ms', missing: '—' })).toBe('226ms');
+		expect(formatMetricValue(1.2345, { digits: 0, suffix: ' ms', missing: '—' })).toBe('1 ms');
+		expect(formatMetricValue(50, { digits: 1, suffix: '%', missing: '' })).toBe('50.0%');
+		expect(formatMetricValue(0.5, { digits: 1, suffix: '%', missing: '' })).toBe('0.5%');
+
+		expect(formatMetricValue(null, { digits: 4, missing: '—' })).toBe('—');
+		expect(formatMetricValue(undefined, { digits: 4, missing: '—' })).toBe('—');
+		expect(formatMetricValue(NaN, { digits: 4, missing: '—' })).toBe('—');
+		expect(formatMetricValue(Infinity, { digits: 4, missing: '—' })).toBe('—');
+		expect(formatMetricValue('0.5', { digits: 4, missing: '—' })).toBe('—');
+		expect(formatMetricValue(true, { digits: 4, missing: 'N/A' })).toBe('N/A');
+		expect(formatMetricValue(null, { digits: 1, missing: '' })).toBe('');
+	});
+});
+
+test.describe('labels.ts', () => {
+	test('preserves both source-type vocabularies and the source-class table', () => {
+		expect(CHAT_SOURCE_TYPE_LABELS).toEqual({
+			pdf: 'PDF',
+			html: 'HTML',
+			reference_csv: 'Reference CSV',
+			other: 'Other'
+		});
+		expect(WORKSPACE_SOURCE_TYPE_LABELS).toEqual({
+			pdf: 'PDF',
+			html: 'HTML',
+			markdown: 'Markdown',
+			reference_csv: 'Lab reference',
+			csv: 'Lab reference',
+			reference: 'Lab reference'
+		});
+		expect(SOURCE_CLASS_LABELS).toEqual({
+			guideline_pdf: 'Guideline PDF',
+			guideline_html: 'Guideline HTML',
+			reference_csv: 'Reference CSV',
+			index_page: 'Index Page',
+			unknown: 'Unknown'
+		});
+	});
+
+	test('titleCase splits on underscores, whitespace and hyphens', () => {
+		expect(titleCase('reference_csv')).toBe('Reference Csv');
+		expect(titleCase('custom_type')).toBe('Custom Type');
+		expect(titleCase('guideline-pdf')).toBe('Guideline Pdf');
+		expect(titleCase('foo bar_baz-qux')).toBe('Foo Bar Baz Qux');
+		expect(titleCase('PDF')).toBe('PDF');
+		expect(titleCase('')).toBe('');
+		expect(titleCase('__--  __')).toBe('');
+		expect(titleCase('_leading__underscore_')).toBe('Leading Underscore');
+	});
+
+	test('labelOrDefault applies the table and per-call-site fallback', () => {
+		const chatFallback = (value: string) => titleCase(value);
+		const workspaceFallback = (value: string) => value.replace(/_/g, ' ');
+
+		expect(labelOrDefault('reference_csv', CHAT_SOURCE_TYPE_LABELS, chatFallback)).toBe(
+			'Reference CSV'
+		);
+		expect(labelOrDefault('reference_csv', WORKSPACE_SOURCE_TYPE_LABELS, workspaceFallback)).toBe(
+			'Lab reference'
+		);
+		expect(labelOrDefault('custom_type', CHAT_SOURCE_TYPE_LABELS, chatFallback)).toBe(
+			'Custom Type'
+		);
+		expect(labelOrDefault('custom_type', WORKSPACE_SOURCE_TYPE_LABELS, workspaceFallback)).toBe(
+			'custom type'
+		);
+		expect(labelOrDefault('', CHAT_SOURCE_TYPE_LABELS, chatFallback)).toBe('');
+		expect(labelOrDefault('unknown', SOURCE_CLASS_LABELS, chatFallback)).toBe('Unknown');
+		expect(labelOrDefault('custom_class', SOURCE_CLASS_LABELS, chatFallback)).toBe(
+			'Custom Class'
+		);
+	});
+});
+
+test.describe('client-resource.ts request sequence', () => {
+	test('rejects stale tokens after next and invalidate', () => {
+		const sequence = createRequestSequence();
+		const first = sequence.next();
+		expect(sequence.isCurrent(first)).toBe(true);
+
+		const second = sequence.next();
+		expect(sequence.isCurrent(first)).toBe(false);
+		expect(sequence.isCurrent(second)).toBe(true);
+
+		sequence.invalidate();
+		expect(sequence.isCurrent(second)).toBe(false);
+		expect(sequence.isCurrent(first)).toBe(false);
+
+		const third = sequence.next();
+		expect(sequence.isCurrent(third)).toBe(true);
+		expect(sequence.isCurrent(second)).toBe(false);
+
+		sequence.invalidate();
+		expect(sequence.isCurrent(third)).toBe(false);
+	});
+
+	test('keeps independent sequence instances isolated', () => {
+		const left = createRequestSequence();
+		const right = createRequestSequence();
+		const leftToken = left.next();
+		const rightToken = right.next();
+		expect(left.isCurrent(leftToken)).toBe(true);
+		expect(right.isCurrent(rightToken)).toBe(true);
+
+		left.invalidate();
+		expect(left.isCurrent(leftToken)).toBe(false);
+		expect(right.isCurrent(rightToken)).toBe(true);
+
+		const nextLeft = left.next();
+		expect(nextLeft).not.toBe(leftToken);
+		expect(nextLeft).not.toBe(rightToken);
 	});
 });
 
@@ -820,6 +997,209 @@ test.describe('eval.ts date, history and label helpers', () => {
 });
 
 test.describe('api.ts request construction', () => {
+	test('ApiError carries status and detail and preserves error message strings', async () => {
+		const plain = new ApiError('boom');
+		expect(plain).toBeInstanceOf(Error);
+		expect(plain).toBeInstanceOf(ApiError);
+		expect(plain.message).toBe('boom');
+		expect(plain.name).toBe('ApiError');
+		expect(plain.status).toBeNull();
+		expect(plain.detail).toBeNull();
+
+		const detailed = new ApiError('Missing X-API-Key header', 401, 'Missing X-API-Key header');
+		expect(detailed.message).toBe('Missing X-API-Key header');
+		expect(detailed.status).toBe(401);
+		expect(detailed.detail).toBe('Missing X-API-Key header');
+
+		const fakeResponse = (
+			status: number,
+			body: unknown,
+			headers: Record<string, string> = {},
+			invalidJson = false
+		): Response =>
+			({
+				status,
+				ok: status >= 200 && status < 300,
+				headers: { get: (name: string) => headers[name] ?? null },
+				json: async () => {
+					if (invalidJson) throw new Error('invalid json');
+					return body;
+				}
+			}) as unknown as Response;
+
+		const detailError = await apiErrorFromResponse(
+			fakeResponse(401, { detail: 'Missing X-API-Key header' })
+		);
+		expect(detailError.message).toBe('Missing X-API-Key header');
+		expect(detailError.status).toBe(401);
+		expect(detailError.detail).toBe('Missing X-API-Key header');
+
+		const codeError = await apiErrorFromResponse(
+			fakeResponse(409, { error: { code: 'catalog_revision_changed' } })
+		);
+		expect(codeError.message).toBe('catalog_revision_changed');
+		expect(codeError.status).toBe(409);
+		expect(codeError.detail).toEqual({ error: { code: 'catalog_revision_changed' } });
+
+		const fallbackError = await apiErrorFromResponse(fakeResponse(500, null, {}, true));
+		expect(fallbackError.message).toBe('Request failed with status 500');
+		expect(fallbackError.status).toBe(500);
+		expect(fallbackError.detail).toBeNull();
+
+		const emptyPayloadError = await apiErrorFromResponse(fakeResponse(404, {}));
+		expect(emptyPayloadError.message).toBe('Request failed with status 404');
+		expect(emptyPayloadError.status).toBe(404);
+		expect(emptyPayloadError.detail).toEqual({});
+
+		const rateLimitedWithRetry = await apiErrorFromResponse(
+			fakeResponse(429, { detail: 'slow down' }, { 'Retry-After': '5' })
+		);
+		expect(rateLimitedWithRetry.message).toBe('Rate limit exceeded. Retry in 5s.');
+		expect(rateLimitedWithRetry.status).toBe(429);
+		expect(rateLimitedWithRetry.detail).toBe('slow down');
+
+		const rateLimited = await apiErrorFromResponse(fakeResponse(429, { detail: 'slow down' }));
+		expect(rateLimited.message).toBe('Rate limit exceeded. Please try again shortly.');
+
+		expect(await parseApiError(fakeResponse(401, { detail: 'Missing X-API-Key header' }))).toBe(
+			'Missing X-API-Key header'
+		);
+		expect(await parseApiError(fakeResponse(422, { error: { code: 'validation_error' } }))).toBe(
+			'validation_error'
+		);
+		expect(await parseApiError(fakeResponse(503, null, {}, true))).toBe(
+			'Request failed with status 503'
+		);
+	});
+
+	test('isUnauthorized uses only the message regex, not the status field', () => {
+		expect(isUnauthorized('401 Unauthorized')).toBe(true);
+		expect(isUnauthorized('Request failed with status 401')).toBe(true);
+		expect(isUnauthorized('Invalid x-api-key')).toBe(true);
+		expect(isUnauthorized('X-API-KEY missing')).toBe(true);
+		expect(isUnauthorized('Missing X-API-Key header')).toBe(true);
+		expect(isUnauthorized('missing key')).toBe(true);
+		expect(isUnauthorized('Request failed with status 403')).toBe(false);
+		expect(isUnauthorized('Forbidden')).toBe(false);
+		expect(isUnauthorized('')).toBe(false);
+		expect(isUnauthorized(null)).toBe(false);
+		expect(isUnauthorized(undefined)).toBe(false);
+		expect(isUnauthorized(401)).toBe(false);
+		expect(isUnauthorized(new Error('Request failed with status 401'))).toBe(true);
+		expect(isUnauthorized(new Error('Missing X-API-Key header'))).toBe(true);
+		expect(isUnauthorized(new Error('Request failed with status 403'))).toBe(false);
+		expect(isUnauthorized(new ApiError('Request failed with status 401', 401))).toBe(true);
+		expect(isUnauthorized(new ApiError('Forbidden', 401))).toBe(false);
+		expect(isUnauthorized({ message: 'x-api-key rejected' })).toBe(true);
+		expect(isUnauthorized({ message: 'nope' })).toBe(false);
+	});
+
+	test('request helpers share one core, preserve DELETE empty responses and pass signals', async () => {
+		await withApiModule(undefined, async (api) => {
+			const originalFetch = globalThis.fetch;
+			const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+			globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				calls.push({ url, init });
+				if (url.includes('unauthorized.test')) {
+					return {
+						status: 401,
+						ok: false,
+						headers: { get: () => null },
+						json: async () => ({ detail: 'Missing X-API-Key header' })
+					} as unknown as Response;
+				}
+				if (url.endsWith('/health')) {
+					return {
+						status: 200,
+						ok: true,
+						json: async () => ({ status: 'healthy', ready: true })
+					} as unknown as Response;
+				}
+				if (url.endsWith('/history') && init?.method === 'DELETE') {
+					return {
+						status: 204,
+						ok: true,
+						json: async () => {
+							throw new Error('DELETE responses have no JSON body');
+						}
+					} as unknown as Response;
+				}
+				if (url.endsWith('/history')) {
+					return {
+						status: 200,
+						ok: true,
+						json: async () => ({ history: [] })
+					} as unknown as Response;
+				}
+				if (url.endsWith('/config')) {
+					return {
+						status: 500,
+						ok: false,
+						headers: { get: () => null },
+						json: async () => ({ error: { code: 'config_failed' } })
+					} as unknown as Response;
+				}
+				throw new Error(`unexpected fetch ${url}`);
+			}) as typeof fetch;
+
+			try {
+				expect(await api.fetchHealthStatus('http://api.test')).toEqual({
+					status: 'healthy',
+					ready: true
+				});
+				expect(calls[0]).toEqual({
+					url: 'http://api.test/health',
+					init: { credentials: 'include' }
+				});
+				expect(Object.hasOwn(calls[0].init ?? {}, 'signal')).toBe(false);
+
+				const controller = new AbortController();
+				await api.fetchHealthStatus('http://api.test', controller.signal);
+				expect(calls[1].init).toEqual({ credentials: 'include', signal: controller.signal });
+
+				await api.clearHistory();
+				expect(calls[2]).toEqual({
+					url: '/history',
+					init: { credentials: 'include', method: 'DELETE' }
+				});
+
+				await api.clearHistory(controller.signal);
+				expect(calls[3]).toEqual({
+					url: '/history',
+					init: { credentials: 'include', method: 'DELETE', signal: controller.signal }
+				});
+
+				expect(await api.getHistory()).toEqual({ history: [] });
+				expect(calls[4]).toEqual({ url: '/history', init: { credentials: 'include' } });
+				expect(Object.hasOwn(calls[4].init ?? {}, 'signal')).toBe(false);
+
+				await api.getHistory(controller.signal);
+				expect(calls[5].init).toEqual({ credentials: 'include', signal: controller.signal });
+
+				await expect(api.getConfig()).rejects.toMatchObject({
+					name: 'ApiError',
+					message: 'config_failed',
+					status: 500,
+					detail: { error: { code: 'config_failed' } }
+				});
+
+				await expect(api.fetchHealthStatus('http://unauthorized.test')).rejects.toMatchObject({
+					name: 'ApiError',
+					message: 'Missing X-API-Key header',
+					status: 401,
+					detail: 'Missing X-API-Key header'
+				});
+				const caught = await api
+					.fetchHealthStatus('http://unauthorized.test')
+					.catch((error: unknown) => error);
+				expect(caught).toBeInstanceOf(api.ApiError);
+			} finally {
+				globalThis.fetch = originalFetch;
+			}
+		});
+	});
+
 	test('chatFetchRequest builds the POST request and ignores the url argument', () => {
 		const request = chatFetchRequest('hello', 'http://localhost:8000/chat');
 		expect(request).toEqual({
@@ -844,6 +1224,23 @@ test.describe('api.ts request construction', () => {
 		const tricky = 'line 1\n"quoted" \\ backslash 你好';
 		const trickyRequest = chatFetchRequest(tricky, 'http://x/chat');
 		expect(JSON.parse(String(trickyRequest.body))).toEqual({ message: tricky });
+	});
+
+	test('chatFetchRequest accepts an optional abort signal without changing the default shape', () => {
+		const controller = new AbortController();
+		expect(chatFetchRequest('hello', 'http://localhost:8000/chat', controller.signal)).toEqual({
+			method: 'POST',
+			credentials: 'include',
+			headers: {
+				'Content-Type': 'application/json',
+				Accept: 'text/event-stream'
+			},
+			body: '{"message":"hello"}',
+			signal: controller.signal
+		});
+		expect(
+			Object.hasOwn(chatFetchRequest('hello', 'http://localhost:8000/chat'), 'signal')
+		).toBe(false);
 	});
 
 	test('getApiBaseUrl and chatStreamUrl fall back without VITE_API_URL', async () => {

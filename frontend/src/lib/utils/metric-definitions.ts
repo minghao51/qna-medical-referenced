@@ -73,6 +73,14 @@ export const metricDefinitions: Record<string, string> = {
 	'latency_p95_ms': '95th percentile latency (only 5% of requests are slower than this).'
 };
 
+// These aliases resolve metric vocabulary, never dataset or historical case identity.
+export function primaryMetricKey(metric: string): string | null {
+	if (/^ndcg@(\d+|k)$/i.test(metric)) return 'ndcg_at_k';
+	if (metric === 'mrr') return 'mrr';
+	if (/^hit_rate(?:@(\d+|k)|_at_k)$/.test(metric)) return 'hit_rate_at_k';
+	return null;
+}
+
 // Mirrors REQUIRED_ANSWER_METRICS, without importing backend/runtime code.
 export const answerMetricKeys = [
 	'factual_accuracy', 'completeness', 'clinical_relevance', 'clarity',

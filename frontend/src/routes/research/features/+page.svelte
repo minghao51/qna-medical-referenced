@@ -5,7 +5,8 @@
 	import FeatureEvidence from '$lib/components/FeatureEvidence.svelte';
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
-	import { getExperiments, getExperimentResults } from '$lib/utils/api';
+	import { getExperiments, getExperimentResults, isUnauthorized } from '$lib/utils/api';
+	import { createRequestSequence } from '$lib/utils/client-resource';
 	import { calculateMetricDelta, formatDecimal, metricNumber } from '$lib/utils/eval';
 	import { normalizeLegacyArchive, primaryMetricKey } from '$lib/utils/research';
 	import type {
@@ -52,7 +53,7 @@
 	let report = $state<ExperimentReport | null>(null);
 	let variantData = $state<VariantData[]>([]);
 	let selectedName = $state('');
-	let requestSequence = 0;
+	const requestSequence = createRequestSequence();
 
 	const availableReports = $derived(
 		(list?.reports ?? []).filter(
@@ -122,10 +123,6 @@
 		{ variant: 'Both reranking', ndcg: '0.6647', p50: '774.0 ms' }
 	];
 
-	function isUnauthorized(message: string): boolean {
-		return /401|x-api-key|missing .*key/i.test(message);
-	}
-
 	function requestedReportFromUrl(): string | null {
 		if (typeof window === 'undefined') return null;
 		const requested = new URLSearchParams(window.location.search).get('report');
@@ -194,14 +191,14 @@
 	}
 
 	async function loadReport(reportId: string) {
-		const token = ++requestSequence;
+		const token = requestSequence.next();
 		loadState = 'loading';
 		errorMessage = '';
 		report = null;
 		variantData = [];
 		try {
 			const payload = await getExperimentResults<ExperimentReport>(reportId);
-			if (token !== requestSequence) return;
+			if (!requestSequence.isCurrent(token)) return;
 			const projection = normalizeLegacyArchive(payload);
 			if (
 				projection.schema_kind !== 'legacy_feature_addition' ||
@@ -214,7 +211,7 @@
 			buildRows(payload);
 			loadState = 'available';
 		} catch (error) {
-			if (token !== requestSequence) return;
+			if (!requestSequence.isCurrent(token)) return;
 			const message =
 				error instanceof Error ? error.message : 'The archived feature report could not be read.';
 			errorMessage = message;

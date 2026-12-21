@@ -2,6 +2,8 @@ import type { LegacyArchiveProjection, LegacyArchiveVariant } from '../types';
 import { aggregateMetricCoverage, metricCount, normalizeMetricCoverage } from './eval';
 import { answerMetricKeys } from './metric-definitions';
 
+export { primaryMetricKey } from './metric-definitions';
+
 function record(value: unknown): Record<string, unknown> | null {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)
 		? value as Record<string, unknown> : null;
@@ -11,14 +13,6 @@ function isLegacyVariant(value: unknown): boolean {
 	const row = record(value);
 	return row !== null && typeof row.name === 'string' && row.name.length > 0
 		&& record(row.metrics) !== null && row.measurement_contract_version == null;
-}
-
-// These aliases resolve metric vocabulary, never dataset or historical case identity.
-export function primaryMetricKey(metric: string): string | null {
-	if (/^ndcg@(\d+|k)$/i.test(metric)) return 'ndcg_at_k';
-	if (metric === 'mrr') return 'mrr';
-	if (/^hit_rate(?:@(\d+|k)|_at_k)$/.test(metric)) return 'hit_rate_at_k';
-	return null;
 }
 
 /** Adapt only the known legacy feature-addition shape. Never promote an archived winner. */

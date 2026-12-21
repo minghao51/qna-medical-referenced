@@ -12,9 +12,16 @@
 		clearHistory,
 		chatStreamUrl,
 		chatFetchRequest,
-		parseApiError
+		apiErrorFromResponse
 	} from '$lib/utils/api';
 	import { getSafeExternalUrl } from '$lib/utils/url';
+	import {
+		CHAT_SOURCE_TYPE_LABELS,
+		SOURCE_CLASS_LABELS,
+		labelOrDefault,
+		titleCase
+	} from '$lib/utils/labels';
+	import { createRequestSequence } from '$lib/utils/client-resource';
 	import type { HealthResponse } from '$lib/types';
 	import '../../lib/styles/markdown.css';
 
@@ -40,7 +47,7 @@
 	let SourceDistributionChartComponent = $state<typeof import('$lib/components/SourceDistributionChart.svelte').default | null>(null);
 	let MarkdownRendererComponent = $state<typeof import('$lib/components/MarkdownRenderer.svelte').default | null>(null);
 	let activeStreamController: AbortController | null = null;
-	let requestGeneration = 0;
+	const requestSequence = createRequestSequence();
 
 	type RenderableSource = {
 		canonicalLabel: string;
@@ -139,7 +146,7 @@
 		loading = true;
 		error = '';
 
-		const generation = ++requestGeneration;
+		const generation = requestSequence.next();
 		abortActiveStream();
 		inspectedIndex = null;
 		const controller = new AbortController();
@@ -166,10 +173,10 @@
 				signal: controller.signal
 			});
 
-			if (generation !== requestGeneration) return;
+			if (!requestSequence.isCurrent(generation)) return;
 
 			if (!res.ok) {
-				throw new Error(await parseApiError(res));
+				throw await apiErrorFromResponse(res);
 			}
 
 			const reader = res.body?.getReader();
@@ -183,7 +190,7 @@
 
 			const applyFrames = async (frames: string[]): Promise<void> => {
 				for (const dataStr of frames) {
-					if (generation !== requestGeneration) return;
+					if (!requestSequence.isCurrent(generation)) return;
 					let data: Record<string, unknown>;
 					try {
 						const parsed = JSON.parse(dataStr);
@@ -227,11 +234,11 @@
 			while (true) {
 				const { done, value } = await reader.read();
 				if (done) break;
-				if (generation !== requestGeneration) return;
+				if (!requestSequence.isCurrent(generation)) return;
 				await applyFrames(stream.push(value));
 			}
 			await applyFrames(stream.finish());
-			if (generation !== requestGeneration) return;
+			if (!requestSequence.isCurrent(generation)) return;
 
 			if (terminal === null) {
 				assistantMessage.status = 'incomplete';
@@ -242,7 +249,7 @@
 				messages = [...messages.slice(0, -1), { ...assistantMessage }];
 			}
 		} catch (e) {
-			if (generation !== requestGeneration) return;
+			if (!requestSequence.isCurrent(generation)) return;
 			if (controller.signal.aborted) {
 				assistantMessage.status = 'incomplete';
 				announcement = 'Response stopped; partial output retained.';
@@ -258,7 +265,7 @@
 			if (activeStreamController === controller) {
 				activeStreamController = null;
 			}
-			if (generation === requestGeneration) {
+			if (requestSequence.isCurrent(generation)) {
 				loading = false;
 			}
 		}
@@ -350,20 +357,20 @@
 	});
 
 	async function clearChat() {
-		const generation = ++requestGeneration;
+		const generation = requestSequence.next();
 		abortActiveStream();
 		error = '';
 		try {
 			await clearHistory();
 		} catch (e) {
-			if (generation !== requestGeneration) return;
+			if (!requestSequence.isCurrent(generation)) return;
 			loading = false;
 			error = e instanceof Error ? e.message : 'Failed to clear chat history.';
 			console.error('Failed to clear history on server:', e);
 			return;
 		}
 
-		if (generation !== requestGeneration) return;
+		if (!requestSequence.isCurrent(generation)) return;
 		messages = [];
 		loading = false;
 		showPipeline = false;
@@ -385,7 +392,7 @@
 		loadHistory();
 		loadHealth();
 		return () => {
-			requestGeneration += 1;
+			requestSequence.invalidate();
 			abortActiveStream();
 		};
 	});
@@ -404,14 +411,6 @@
 		return null;
 	}
 
-	function formatTitleCase(value: string): string {
-		return value
-			.split(/[_\s-]+/)
-			.filter(Boolean)
-			.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-			.join(' ');
-	}
-
 	function inferSourceType(source: string): string {
 		const lowered = source.toLowerCase();
 		if (lowered.endsWith('.pdf')) return 'pdf';
@@ -421,24 +420,11 @@
 	}
 
 	function sourceTypeLabel(sourceType: string): string {
-		const labels: Record<string, string> = {
-			pdf: 'PDF',
-			html: 'HTML',
-			reference_csv: 'Reference CSV',
-			other: 'Other'
-		};
-		return labels[sourceType] ?? formatTitleCase(sourceType);
+		return labelOrDefault(sourceType, CHAT_SOURCE_TYPE_LABELS, titleCase);
 	}
 
 	function sourceClassLabel(sourceClass: string): string {
-		const labels: Record<string, string> = {
-			guideline_pdf: 'Guideline PDF',
-			guideline_html: 'Guideline HTML',
-			reference_csv: 'Reference CSV',
-			index_page: 'Index Page',
-			unknown: 'Unknown'
-		};
-		return labels[sourceClass] ?? formatTitleCase(sourceClass);
+		return labelOrDefault(sourceClass, SOURCE_CLASS_LABELS, titleCase);
 	}
 
 	function getSourceTab(index: number): 'citations' | 'distribution' {
@@ -700,7 +686,7 @@
 													domainType={source.domainType}
 												/>
 												{#if source.contentType}
-													<span class="source-meta-pill">{formatTitleCase(source.contentType)}</span>
+													<span class="source-meta-pill">{titleCase(source.contentType)}</span>
 												{/if}
 											</div>
 										</li>
