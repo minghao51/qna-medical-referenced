@@ -7,14 +7,18 @@
 	import MetricTile from '$lib/components/MetricTile.svelte';
 	import EvalSection from '$lib/components/EvalSection.svelte';
 	import { getExperiments, getExperimentResults, getExperimentConfig } from '$lib/utils/api';
-	import { calculateMetricDelta, metricNumber } from '$lib/utils/eval';
+	import { calculateMetricDelta } from '$lib/utils/eval';
+	import {
+		buildExperimentChartData as getChartData,
+		collectExperimentMetricKeys as allMetrics,
+		countExperimentConfigNames
+	} from '$lib/utils/experiments';
 	import { formatMetricValue } from '$lib/utils/format';
 	import { primaryMetricKey } from '$lib/utils/research';
 	import type {
 		ExperimentListResponse,
 		ExperimentReport,
 		ExperimentConfigSummary,
-		ExperimentVariantResult,
 		ParsedExperimentConfig
 	} from '$lib/types';
 
@@ -27,47 +31,7 @@
 	let reportLoading = $state(false);
 	let reportError = $state('');
 
-	const configNameCounts = $derived(
-		(listData?.configs ?? []).reduce<Record<string, number>>((counts, config) => {
-			counts[config.name] = (counts[config.name] ?? 0) + 1;
-			return counts;
-		}, {})
-	);
-
-	function getChartData(
-		baseline: ExperimentVariantResult,
-		variants: ExperimentVariantResult[],
-		metricKey: string
-	) {
-		const all = [baseline, ...variants];
-		return {
-			labels: all.map((v) => v.name),
-			datasets: [
-				{
-					label: metricKey,
-					data: all.map((v) => metricNumber(
-						(v.metrics as Record<string, unknown>)[metricKey], metricKey
-					)),
-					backgroundColor: '#006b61',
-					borderRadius: 6
-				}
-			]
-		};
-	}
-
-	function allMetrics(baseline: ExperimentVariantResult, variants: ExperimentVariantResult[]): string[] {
-		const keys = new Set<string>();
-		for (const v of [baseline, ...variants]) {
-			const m = v.metrics as Record<string, unknown>;
-			for (const k of Object.keys(m)) {
-				if (typeof m[k] === 'number' && Number.isFinite(m[k])
-					&& !k.startsWith('by_') && !k.startsWith('retrieval_')) {
-					keys.add(k);
-				}
-			}
-		}
-		return Array.from(keys).sort();
-	}
+	const configNameCounts = $derived(countExperimentConfigNames(listData?.configs ?? []));
 
 	async function selectExperiment(summary: ExperimentConfigSummary) {
 		selectedExperimentId = summary.experiment_id;

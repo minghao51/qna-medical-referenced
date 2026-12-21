@@ -127,6 +127,19 @@ export interface HealthResponse {
 	};
 }
 
+export type ConfidenceLevel = 'high' | 'medium' | 'low';
+
+export interface ConfidenceScore {
+	overall: number;
+	level: ConfidenceLevel;
+	breakdown: {
+		retrieval: number;
+		sourceQuality: number;
+		contextRelevance: number;
+		generationSuccess: number;
+	};
+}
+
 export interface EvaluationSummary {
 	run_dir: string;
 	duration_s?: number | null;

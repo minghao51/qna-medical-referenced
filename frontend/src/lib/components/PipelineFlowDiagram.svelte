@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PipelineTrace } from '$lib/types';
 	import { getStageStatus } from '$lib/confidenceCalculator';
+	import { getPipelineStepDetails as getStepDetails } from '$lib/utils/pipeline';
 	import FlowNode from './FlowNode.svelte';
 
 	type Props = {
@@ -46,27 +47,6 @@
 		if (onNodeClick) {
 			onNodeClick(stage);
 		}
-	}
-
-	function getStepDetails(step: { name: string; skipped: boolean; details: Record<string, any> }): string {
-		if (step.skipped) {
-			const reasons: Record<string, string> = {
-				query_expansion: 'Always runs',
-				semantic_search: 'Always runs',
-				keyword_search: 'Disabled (semantic-only mode)',
-				score_fusion: 'Disabled (not hybrid mode)',
-				reranking: 'Disabled (diversification off)'
-			};
-			return reasons[step.name] || 'Skipped';
-		}
-		const details: string[] = [];
-		if (step.details.expanded_queries?.length > 1) {
-			details.push(`${step.details.expanded_queries.length} queries`);
-		}
-		if (step.details.hyde_enabled) {
-			details.push('HyDE enabled');
-		}
-		return details.join(' | ') || 'Completed';
 	}
 </script>
 

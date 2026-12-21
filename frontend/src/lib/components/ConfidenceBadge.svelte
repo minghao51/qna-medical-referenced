@@ -1,6 +1,8 @@
 <script lang="ts">
+	import type { ConfidenceLevel } from '$lib/confidenceCalculator';
+
 	type Props = {
-		level: 'high' | 'medium' | 'low';
+		level: ConfidenceLevel;
 		score: number;
 		label?: string;
 		showScore?: boolean;

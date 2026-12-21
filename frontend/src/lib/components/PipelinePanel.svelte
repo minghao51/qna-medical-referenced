@@ -3,6 +3,10 @@
 	import type { PipelineTrace, RetrievedDocument } from '$lib/types';
 	import { getStageStatus } from '$lib/confidenceCalculator';
 	import { formatScore } from '$lib/utils/format';
+	import {
+		getPipelineDetailList as detailList,
+		getPipelineDetailValue as detailValue
+	} from '$lib/utils/pipeline';
 	import StepCard from './StepCard.svelte';
 	import SourceQualityIndicator from './SourceQualityIndicator.svelte';
 	import DocumentInspector from './DocumentInspector.svelte';
@@ -28,15 +32,6 @@
 
 	function handleFlowNodeClick(stage: 'retrieval' | 'context' | 'generation') {
 		activeFlowStage = activeFlowStage === stage ? null : stage;
-	}
-
-	function detailList(step: { details: Record<string, unknown> }, key: string): string[] {
-		const value = step.details[key];
-		return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-	}
-
-	function detailValue(step: { details: Record<string, unknown> }, key: string): unknown {
-		return step.details[key];
 	}
 
 	function closePanel() {

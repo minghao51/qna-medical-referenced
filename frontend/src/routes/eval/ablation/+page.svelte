@@ -11,10 +11,17 @@
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { getFullAblationResults } from '$lib/utils/api';
+	import {
+		buildAblationChartData as getChartData,
+		formatAblationDeltaLabel as deltaLabel,
+		formatAblationLatency as formatLatency,
+		getAblationImpactColor as impactColor,
+		getVisibleAblationRuns as getVisibleRuns,
+		type AblationDimensionKey as DimensionKey
+	} from '$lib/utils/ablation';
 	import { formatMetricValue } from '$lib/utils/format';
-	import type { FullAblationResponse, FullAblationRun } from '$lib/types';
+	import type { FullAblationResponse } from '$lib/types';
 
-	type DimensionKey = 'all' | 'pdf_extraction' | 'html_extraction' | 'chunking_strategy' | 'chunk_size' | 'retrieval' | 'combined';
 	type FeatureFinding = {
 		family: string;
 		winner: string;
@@ -98,49 +105,6 @@
 		{ key: 'retrieval', label: 'Retrieval' },
 		{ key: 'combined', label: 'Combined' }
 	];
-
-	function getVisibleRuns(d: FullAblationResponse | null, dim: DimensionKey): FullAblationRun[] {
-		if (!d) return [];
-		if (dim === 'all') return d.runs;
-		return d.dimensions[dim] ?? [];
-	}
-
-	function getChartData(runs: FullAblationRun[], optimal: string, baseline: string) {
-		return {
-			labels: runs.map((r) => r.variant),
-			datasets: [
-				{
-					label: 'NDCG@K',
-					data: runs.map((r) => r.ndcg_at_k ?? 0),
-					backgroundColor: runs.map((r) => {
-						if (r.variant === optimal) return '#10b981';
-						if (r.variant === baseline) return '#6366f1';
-						return '#94a3b8';
-					}),
-					borderRadius: 6
-				}
-			]
-		};
-	}
-
-	const impactColor = (impact: string) => {
-		if (impact === 'high') return '#ef4444';
-		if (impact === 'medium') return '#f59e0b';
-		return '#6b7280';
-	};
-
-	const deltaLabel = (delta?: number) => {
-		if (delta == null) return '';
-		const sign = delta >= 0 ? '+' : '';
-		return `${sign}${formatMetricValue(delta * 100, { digits: 1, suffix: '%', missing: '' })}`;
-	};
-
-	const formatLatency = (value?: number) => {
-		if (!value) return '—';
-		return Number.isInteger(value)
-			? formatMetricValue(value, { digits: 0, suffix: 'ms', missing: '—' })
-			: `${value}ms`;
-	};
 
 	onMount(async () => {
 		try {

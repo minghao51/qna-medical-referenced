@@ -1,4 +1,6 @@
 import type {
+	ConfidenceLevel,
+	ConfidenceScore,
 	ContextStage,
 	GenerationStage,
 	PipelineTrace,
@@ -7,18 +9,7 @@ import type {
 	SourceDomainType
 } from './types';
 
-export type ConfidenceLevel = 'high' | 'medium' | 'low';
-
-export interface ConfidenceScore {
-	overall: number;
-	level: ConfidenceLevel;
-	breakdown: {
-		retrieval: number;
-		sourceQuality: number;
-		contextRelevance: number;
-		generationSuccess: number;
-	};
-}
+export type { ConfidenceLevel, ConfidenceScore } from './types';
 
 export type DomainType = SourceDomainType;
 
