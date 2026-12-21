@@ -1,84 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
+import { denyUnmockedRequests, mockResearchApi } from './helpers';
+import {
+	DEFAULT_REPORT_ID,
+	SECOND_REPORT_ID,
+	UNSUPPORTED_REPORT_ID,
+	experimentListFixture,
+	experimentReportFixture,
+	unsupportedExperimentReport
+} from './fixtures';
 
-const REPORT_ID = 'medical_semantic_chunking_exp';
-const SECOND_ID = 'second_report';
-const UNSUPPORTED_ID = 'unsupported_report';
-
-function answerMetrics(
-	faithfulnessMean: number,
-	faithfulnessMeasured: number,
-	faithfulnessFailed: number
-) {
-	return {
-		query_count: 57,
-		status: 'ok',
-		factual_accuracy: { mean: 0.9965, count: 57, error_count: 0 },
-		completeness: { mean: 0.7088, count: 57, error_count: 0 },
-		clinical_relevance: { mean: 0.9772, count: 57, error_count: 0 },
-		clarity: { mean: 0.9193, count: 57, error_count: 0 },
-		answer_relevancy: { mean: 0.8594487734, count: 25, error_count: 32 },
-		faithfulness: {
-			mean: faithfulnessMean,
-			count: faithfulnessMeasured,
-			error_count: faithfulnessFailed
-		}
-	};
-}
-
-function reportFixture(
-	reportId: string,
-	options: {
-		faithfulnessMean?: number;
-		faithfulnessMeasured?: number;
-		faithfulnessFailed?: number;
-		schemaKind?: string;
-		shaChar?: string;
-	} = {}
-) {
-	const {
-		faithfulnessMean = 0.9798534799,
-		faithfulnessMeasured = 15,
-		faithfulnessFailed = 42,
-		schemaKind = 'legacy_feature_addition',
-		shaChar = 'a'
-	} = options;
-	return {
-		experiment_name: reportId,
-		timestamp: '2026-04-18T12:00:00Z',
-		config: {},
-		primary_metric: 'ndcg@10',
-		baseline: {
-			name: 'baseline',
-			run_dir: `20260418T120000Z_${reportId}`,
-			metrics: answerMetrics(faithfulnessMean, faithfulnessMeasured, faithfulnessFailed)
-		},
-		variants: [],
-		winner: { name: 'baseline' },
-		_artifact: {
-			report_id: reportId,
-			report_sha256: shaChar.repeat(64),
-			schema_kind: schemaKind,
-			availability: 'available',
-			config_ref: 'medical_semantic_exp',
-			config_binding: 'explicit_archive_association',
-			comparable: false
-		}
-	};
-}
-
-function listFixture() {
-	return {
-		configs: [],
-		reports: [REPORT_ID, SECOND_ID, UNSUPPORTED_ID].map((reportId) => ({
-			file: `experiments/outputs/${reportId}_report.json`,
-			report_id: reportId,
-			schema_kind:
-				reportId === UNSUPPORTED_ID ? 'unsupported' : 'legacy_feature_addition',
-			availability: 'available',
-			config_ref: 'medical_semantic_exp'
-		}))
-	};
-}
+const REPORT_ID = DEFAULT_REPORT_ID;
+const SECOND_ID = SECOND_REPORT_ID;
+const UNSUPPORTED_ID = UNSUPPORTED_REPORT_ID;
 
 async function mockEvaluationApi(
 	page: Page,
@@ -87,51 +20,29 @@ async function mockEvaluationApi(
 	const { listStatus = 200, defaultDelayMs = 0 } = options;
 	const requested: string[] = [];
 
-	await page.route(/\/experiments$/, async (route) => {
-		await route.fulfill({
+	await denyUnmockedRequests(page);
+	await mockResearchApi(page, {
+		experiments: {
 			status: listStatus,
-			contentType: 'application/json',
-			body: JSON.stringify(
-				listStatus === 200 ? listFixture() : { detail: 'Missing X-API-Key header' }
-			)
-		});
-	});
-
-	await page.route(/\/experiments\/medical_semantic_chunking_exp\/results$/, async (route) => {
-		requested.push(REPORT_ID);
-		if (defaultDelayMs > 0) {
-			await new Promise((resolve) => setTimeout(resolve, defaultDelayMs));
-		}
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(reportFixture(REPORT_ID))
-		});
-	});
-
-	await page.route(/\/experiments\/second_report\/results$/, async (route) => {
-		requested.push(SECOND_ID);
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(
-				reportFixture(SECOND_ID, {
+			body:
+				listStatus === 200
+					? experimentListFixture([REPORT_ID, SECOND_ID, UNSUPPORTED_ID])
+					: { detail: 'Missing X-API-Key header' }
+		},
+		reports: {
+			[REPORT_ID]: { status: 200, body: experimentReportFixture(REPORT_ID), delayMs: defaultDelayMs },
+			[SECOND_ID]: {
+				status: 200,
+				body: experimentReportFixture(SECOND_ID, {
 					faithfulnessMean: 0.5,
 					faithfulnessMeasured: 10,
 					faithfulnessFailed: 47,
 					shaChar: 'b'
 				})
-			)
-		});
-	});
-
-	await page.route(/\/experiments\/unsupported_report\/results$/, async (route) => {
-		requested.push(UNSUPPORTED_ID);
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(reportFixture(UNSUPPORTED_ID, { schemaKind: 'unsupported' }))
-		});
+			},
+			[UNSUPPORTED_ID]: { status: 200, body: unsupportedExperimentReport(UNSUPPORTED_ID) }
+		},
+		onReportRequest: (reportId) => requested.push(reportId)
 	});
 
 	return requested;

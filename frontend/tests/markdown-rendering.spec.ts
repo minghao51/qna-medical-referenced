@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { denyUnmockedRequests, mockChatStream, mockHealth, mockHistory } from './helpers';
 
 const markdownFixture = `
 # Health Summary
@@ -19,31 +20,15 @@ Inline \`code\` still works.
 <script>window.__markdown_xss = true</script>
 `;
 
-async function mockChatApi(page: Page) {
-	await page.route('**/history**', async (route) => {
-		if (route.request().method() === 'DELETE') {
-			await route.fulfill({ status: 204, body: '' });
-			return;
-		}
-
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({ history: [] })
-		});
-	});
-
-	const sseBody = [
-		`data: ${JSON.stringify({ content: markdownFixture, done: false })}\n\n`,
-		`data: ${JSON.stringify({ content: '', done: true, sources: [], pipeline: null })}\n\n`
-	].join('');
-
-	await page.route(/\/chat/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'text/event-stream',
-			body: sseBody
-		});
+async function mockChatApi(page: import('@playwright/test').Page) {
+	await denyUnmockedRequests(page);
+	await mockHistory(page);
+	await mockHealth(page);
+	await mockChatStream(page, {
+		frames: [
+			{ content: markdownFixture, done: false },
+			{ content: '', done: true, sources: [], pipeline: null }
+		]
 	});
 }
 
@@ -51,7 +36,7 @@ test.describe('Markdown Rendering', () => {
 	test.beforeEach(async ({ page, baseURL, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await mockChatApi(page);
-	await page.goto(`${baseURL || 'http://127.0.0.1:5173'}/ask`);
+		await page.goto(`${baseURL || 'http://127.0.0.1:5173'}/ask`);
 	});
 
 	test('renders markdown structure with deterministic content', async ({ page }) => {

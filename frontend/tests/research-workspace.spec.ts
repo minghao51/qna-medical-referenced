@@ -1,79 +1,43 @@
 import { test, expect, type Page } from '@playwright/test';
+import { denyUnmockedRequests, mockEvidenceApi, mockResearchApi } from './helpers';
+import {
+	DEFAULT_REPORT_ID,
+	documentListResponse,
+	experimentListFixture,
+	globalSourceTypeCounts,
+	workspaceExperimentReportFixture
+} from './fixtures';
 
-const reportFixture = {
-	experiment_name: 'medical_semantic_chunking_exp',
-	timestamp: '2026-04-18T12:00:00Z',
-	config: {},
-	primary_metric: 'ndcg@10',
-	baseline: {
-		name: 'baseline',
-		run_dir: '20260418T120000Z_baseline',
-		metrics: {
-			query_count: 57,
-			status: 'ok',
-			factual_accuracy: { mean: 0.9965, count: 57, error_count: 0 },
-			completeness: { mean: 0.7088, count: 57, error_count: 0 },
-			clinical_relevance: { mean: 0.9772, count: 57, error_count: 0 },
-			clarity: { mean: 0.9193, count: 57, error_count: 0 },
-			answer_relevancy: { mean: 0.8594487734, count: 25, error_count: 32 },
-			faithfulness: { mean: 0.9798534799, count: 15, error_count: 42 }
-		}
-	},
-	variants: [],
-	winner: { name: 'baseline' },
-	_artifact: {
-		report_id: 'medical_semantic_chunking_exp',
-		report_sha256: 'a'.repeat(64),
-		schema_kind: 'legacy_feature_addition',
-		availability: 'available',
-		config_ref: 'medical_semantic_exp',
-		config_binding: 'explicit_archive_association',
-		comparable: false
-	}
-};
+const REPORT_ID = DEFAULT_REPORT_ID;
 
 async function mockWorkspaceApi(page: Page, experimentsStatus = 200) {
-	await page.route(/\/experiments$/, async (route) => {
-		await route.fulfill({
+	await denyUnmockedRequests(page);
+	await mockResearchApi(page, {
+		experiments: {
 			status: experimentsStatus,
-			contentType: 'application/json',
-			body: JSON.stringify(
+			body:
 				experimentsStatus === 200
-					? {
-							configs: [],
-							reports: [
-								{
-									file: 'experiments/outputs/medical_semantic_chunking_exp_report.json',
-									report_id: 'medical_semantic_chunking_exp',
-									schema_kind: 'legacy_feature_addition',
-									availability: 'available',
-									config_ref: 'medical_semantic_exp'
-								}
-							]
-						}
+					? experimentListFixture([REPORT_ID])
 					: { detail: 'Missing X-API-Key header' }
-			)
-		});
+		},
+		reports: {
+			[REPORT_ID]: { status: 200, body: workspaceExperimentReportFixture() }
+		}
 	});
-	await page.route(/\/experiments\/medical_semantic_chunking_exp\/results$/, async (route) => {
-		await route.fulfill({
+	await mockEvidenceApi(page, {
+		documents: {
 			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(reportFixture)
-		});
-	});
-	await page.route(/\/documents\?.*$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({
+			body: documentListResponse({
 				total: 2473,
 				offset: 0,
 				limit: 1,
 				items: [],
-				source_type_counts: { pdf: 1306, html: 597, reference_csv: 460, markdown: 110 }
+				source_type_counts: globalSourceTypeCounts(),
+				global_source_type_counts: undefined,
+				index_metadata: undefined,
+				index_identity: undefined
 			})
-		});
+		}
 	});
 }
 

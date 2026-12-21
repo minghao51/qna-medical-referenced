@@ -1,86 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
+import { denyUnmockedRequests, mockEvaluationApi as mockEvaluationRoutes } from './helpers';
+import { evaluationHistoryFixture, evaluationLatestFixture } from './fixtures';
 
-const latestFixture = {
-	run_dir: '20261016T120000Z_latest',
-	summary: {
-		status: 'ok',
-		duration_s: 2,
-		failed_thresholds_count: 0,
-		retrieval_metrics: {
-			query_count: 2,
-			hit_rate_at_k: 1,
-			mrr: 0.75,
-			ndcg_at_k: 0.8,
-			latency_p50_ms: 10,
-			latency_p95_ms: 20
-		},
-		l6_answer_quality_metrics: { status: 'not_applicable' }
-	},
-	retrieval_metrics: {
-		query_count: 2,
-		hit_rate_at_k: 1,
-		precision_at_k: 0.5,
-		recall_at_k: 1,
-		mrr: 0.75,
-		ndcg_at_k: 0.8,
-		source_hit_rate: 1,
-		exact_chunk_hit_rate: 1,
-		evidence_hit_rate: 1,
-		latency_p50_ms: 10,
-		latency_p95_ms: 20,
-		hit_rate_at_k_high_conf: 1,
-		mrr_high_conf: 0.75
-	}
-};
-
-const historyFixture = {
-	runs: [
-		{
-			run_dir: '20261016T110000Z_legacy-invalid',
-			timestamp: '20261016T110000Z',
-			status: 'failed',
-			comparable: false,
-			artifact_compatibility: 'legacy',
-			duration_s: null,
-			failed_thresholds_count: 1,
-			retrieval_metrics: {
-				query_count: 2,
-				hit_rate_at_k: null,
-				mrr: null,
-				latency_p50_ms: null,
-				latency_p95_ms: null
-			},
-			source: 'local',
-			experiment_name: 'legacy-invalid'
-		},
-		{
-			run_dir: '20261016T100000Z_unsupported',
-			timestamp: '20261016T100000Z',
-			status: 'ok',
-			comparable: false,
-			artifact_compatibility: 'unsupported',
-			duration_s: 3,
-			failed_thresholds_count: 0,
-			retrieval_metrics: {
-				query_count: 3,
-				hit_rate_at_k: 0.8,
-				mrr: 0.6,
-				latency_p50_ms: 12,
-				latency_p95_ms: 24
-			},
-			source: 'local',
-			experiment_name: 'unsupported'
-		}
-	],
-	summary: {
-		total_runs: 2,
-		avg_hit_rate: null,
-		avg_mrr: null,
-		avg_latency_p50: null,
-		avg_duration: null,
-		sources: { local: 2 } as Record<string, number>
-	}
-};
+const latestFixture = evaluationLatestFixture();
+const historyFixture = evaluationHistoryFixture();
 
 async function mockEvaluationApi(
 	page: Page,
@@ -91,57 +14,11 @@ async function mockEvaluationApi(
 		run_dir: '20261016T100000Z_unsupported'
 	}
 ) {
-	const frontendOrigin = new URL(test.info().project.use.baseURL!).origin;
-	// Only frontend assets may reach a server; every API response below is synthetic.
-	await page.route('**/*', async (route) => {
-		const request = route.request();
-		const url = new URL(request.url());
-		if (
-			url.origin !== frontendOrigin ||
-			request.resourceType() === 'fetch' ||
-			request.resourceType() === 'xhr' ||
-			/^\/(evaluation|health|config|history|chat|documents|experiments)(\/|$)/.test(url.pathname)
-		) {
-			await route.abort();
-		} else {
-			await route.continue();
-		}
-	});
-	await page.route(/\/health$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({ status: 'healthy', ready: true })
-		});
-	});
-	await page.route(/\/evaluation\/latest$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(latestFixture)
-		});
-	});
-	await page.route(/\/evaluation\/history(?:\?.*)?$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(history)
-		});
-	});
-	await page.route(/\/evaluation\/ablation$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({ ablation_runs: [] })
-		});
-	});
-	await page.route(/\/evaluation\/run\/[^/?]+$/, async (route) => {
-		onRunRequest?.();
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(selectedRunPayload)
-		});
+	await denyUnmockedRequests(page);
+	await mockEvaluationRoutes(page, {
+		history: { status: 200, body: history },
+		run: { status: 200, body: selectedRunPayload },
+		onRunRequest
 	});
 }
 

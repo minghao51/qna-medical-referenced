@@ -1,121 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
+import { denyUnmockedRequests, mockEvidenceApi } from './helpers';
+import { documentListResponse, pdfDocumentItem } from './fixtures';
 
-const pdfItem = {
-	id: 'pdf-1',
-	source: 'guidelines/lipid.pdf',
-	page: 4,
-	source_type: 'pdf',
-	source_class: 'guideline_pdf',
-	content_type: 'paragraph',
-	content_preview: 'LDL-C contributes to plaque buildup in arteries.',
-	content_length: 1200,
-	canonical_label: 'Lipid guideline',
-	display_label: null,
-	logical_name: 'lipid_guideline',
-	source_url: 'https://example.org/guideline',
-	domain: 'example.org'
-};
-
-const htmlItem = {
-	id: 'html-1',
-	source: 'pages/healthhub.html',
-	page: 1,
-	source_type: 'html',
-	source_class: 'healthhub_html',
-	content_type: 'paragraph',
-	content_preview: 'A healthy diet supports cholesterol management.',
-	content_length: 900,
-	canonical_label: 'HealthHub cholesterol',
-	display_label: null,
-	logical_name: 'healthhub_cholesterol',
-	source_url: 'https://www.healthhub.sg/cholesterol',
-	domain: 'www.healthhub.sg'
-};
-
-const globalCounts = { pdf: 1306, html: 597, reference_csv: 460, markdown: 110 };
-
-async function mockEvidenceApi(page: Page) {
-	const requests: string[] = [];
-	await page.route(/\/documents\?.*$/, async (route) => {
-		if (route.request().resourceType() !== 'fetch') {
-			await route.continue();
-			return;
-		}
-		const url = new URL(route.request().url());
-		requests.push(url.search);
-		const sourceType = url.searchParams.get('source_type') ?? '';
-		const filtered = sourceType === 'pdf';
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({
-				total: filtered ? 1306 : 2473,
-				offset: Number(url.searchParams.get('offset') ?? 0),
-				limit: Number(url.searchParams.get('limit') ?? 50),
-				items: filtered ? [pdfItem] : [pdfItem, htmlItem],
-				source_type_counts: filtered ? { pdf: 1306 } : globalCounts,
-				global_source_type_counts: globalCounts,
-				index_metadata: {},
-				index_identity: 'd'.repeat(64)
-			})
-		});
-	});
-
-	await page.route(/\/documents\/pdf-1$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({
-				id: pdfItem.id,
-				content: 'LDL-C contributes to plaque buildup in arteries.',
-				metadata: {},
-				content_length: pdfItem.content_length,
-				canonical_label: pdfItem.canonical_label,
-				display_label: null,
-				logical_name: pdfItem.logical_name,
-				source_url: pdfItem.source_url,
-				domain: pdfItem.domain,
-				source_type: 'pdf',
-				source_class: 'guideline_pdf',
-				page: 4
-			})
-		});
-	});
-
-	await page.route(/\/documents\/html-1$/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({
-				id: htmlItem.id,
-				content: 'HTML content',
-				metadata: {},
-				content_length: 12,
-				canonical_label: htmlItem.canonical_label,
-				display_label: null,
-				logical_name: htmlItem.logical_name,
-				source_url: 'javascript:alert(1)',
-				domain: htmlItem.domain,
-				source_type: 'html',
-				source_class: 'healthhub_html',
-				page: 1
-			})
-		});
-	});
-
-	await page.route(/\/documents\/missing-id$/, async (route) => {
-		await route.fulfill({
-			status: 404,
-			contentType: 'application/json',
-			body: JSON.stringify({ detail: 'Document not found' })
-		});
-	});
-
-	return requests;
+async function mockEvidence(
+	page: Page,
+	options: Parameters<typeof mockEvidenceApi>[1] = {}
+) {
+	await denyUnmockedRequests(page);
+	return mockEvidenceApi(page, options);
 }
 
 test('evidence facets keep global counts while filtering results', async ({ page }) => {
-	const requests = await mockEvidenceApi(page);
+	const requests = await mockEvidence(page);
 	await page.goto('/evidence');
 
 	await expect(page.getByRole('heading', { name: 'What is in the frozen index?' })).toBeVisible();
@@ -145,7 +41,7 @@ test('evidence facets keep global counts while filtering results', async ({ page
 });
 
 test('browser back restores the previous evidence filter', async ({ page }) => {
-	await mockEvidenceApi(page);
+	await mockEvidence(page);
 	await page.goto('/evidence');
 	await page.getByRole('button', { name: 'pdf (1,306)' }).click();
 	await expect(page).toHaveURL(/source_type=pdf/);
@@ -158,7 +54,7 @@ test('browser back restores the previous evidence filter', async ({ page }) => {
 test('chunk detail shows the indexed excerpt, safe original link and PDF page only', async ({
 	page
 }) => {
-	await mockEvidenceApi(page);
+	await mockEvidence(page);
 	await page.goto('/evidence/pdf-1');
 
 	await expect(page.getByRole('heading', { name: 'Lipid guideline' })).toBeVisible();
@@ -174,7 +70,7 @@ test('chunk detail shows the indexed excerpt, safe original link and PDF page on
 test('non-PDF page=1 is not presented as a print page and unsafe URLs are withheld', async ({
 	page
 }) => {
-	await mockEvidenceApi(page);
+	await mockEvidence(page);
 	await page.goto('/evidence/html-1');
 
 	await expect(page.getByText('Original link unavailable')).toBeVisible();
@@ -183,7 +79,7 @@ test('non-PDF page=1 is not presented as a print page and unsafe URLs are withhe
 });
 
 test('missing chunk is not reconstructed from source or page', async ({ page }) => {
-	await mockEvidenceApi(page);
+	await mockEvidence(page);
 	await page.goto('/evidence/missing-id');
 
 	await expect(page.getByRole('heading', { name: 'Chunk not found' })).toBeVisible();
@@ -191,19 +87,20 @@ test('missing chunk is not reconstructed from source or page', async ({ page }) 
 });
 
 test('old backend without global facets does not fabricate an All total', async ({ page }) => {
-	await page.route(/\/documents\?.*$/, async (route) => {
-		await route.fulfill({
+	await mockEvidence(page, {
+		documents: {
 			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({
+			body: documentListResponse({
 				total: 1306,
 				offset: 0,
 				limit: 50,
-				items: [pdfItem],
+				items: [pdfDocumentItem()],
 				source_type_counts: { pdf: 1306 },
-				index_metadata: {}
+				global_source_type_counts: undefined,
+				index_metadata: {},
+				index_identity: undefined
 			})
-		});
+		}
 	});
 	await page.goto('/evidence?source_type=pdf');
 
@@ -213,7 +110,7 @@ test('old backend without global facets does not fabricate an All total', async 
 });
 
 test('documents alias redirects to evidence preserving safe filters', async ({ page }) => {
-	await mockEvidenceApi(page);
+	await mockEvidence(page);
 	await page.goto('/documents?source_type=pdf&offset=50');
 
 	await expect(page).toHaveURL(/\/evidence\?source_type=pdf&offset=50/);

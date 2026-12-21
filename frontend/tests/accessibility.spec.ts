@@ -1,34 +1,27 @@
 import { test, expect } from '@playwright/test';
+import { denyUnmockedRequests, mockEvaluationApi } from './helpers';
+import { emptyEvaluationHistoryFixture } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
-	await page.route(/\/evaluation\/latest$/, (route) =>
-		route.fulfill({
+	await denyUnmockedRequests(page);
+	await mockEvaluationApi(page, {
+		latest: {
 			status: 404,
-			contentType: 'application/json',
-			body: JSON.stringify({ detail: 'No evaluation runs found' })
-		})
-	);
-	await page.route(/\/evaluation\/history\?.*$/, (route) =>
-		route.fulfill({
+			body: { detail: 'No evaluation runs found' }
+		},
+		history: {
 			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({ runs: [], summary: {}, sources: { mode: 'local' } })
-		})
-	);
-	await page.route(/\/evaluation\/ablation$/, (route) =>
-		route.fulfill({
+			body: emptyEvaluationHistoryFixture()
+		},
+		ablation: {
 			status: 404,
-			contentType: 'application/json',
-			body: JSON.stringify({ detail: 'No evaluation runs found' })
-		})
-	);
-	await page.route(/localhost:8000\/health$/, (route) =>
-		route.fulfill({
+			body: { detail: 'No evaluation runs found' }
+		},
+		health: {
 			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({ status: 'healthy', ready: true })
-		})
-	);
+			body: { status: 'healthy', ready: true }
+		}
+	});
 });
 
 test('evaluation tabs expose arrow-key navigation and one selected tab', async ({ page }) => {

@@ -1,105 +1,74 @@
 import { test, expect, type Page } from '@playwright/test';
+import {
+	denyUnmockedRequests,
+	mockChatStream,
+	mockEvidenceApi,
+	mockHealth,
+	mockHistory,
+	mockResearchApi
+} from './helpers';
+import { ASSISTANT_MESSAGE, chatSources } from './fixtures';
 
-const assistantMessage = 'LDL cholesterol is often called "bad" cholesterol because elevated levels increase cardiovascular risk.';
-const structuredSources = [
-	{
-		label: 'MOH Lipids Guidance page 2',
-		source: 'moh.gov.sg',
-		url: 'https://www.moh.gov.sg/resources-statistics/reports/lipids-guidance',
-		page: 2
-	},
-	{
-		label: 'HealthHub Cholesterol Guide',
-		source: 'healthhub.sg',
-		url: 'https://www.healthhub.sg/a-z/diseases-and-conditions/high-blood-cholesterol'
-	}
-];
-
-async function mockChatResponse(page: Page) {
-	const sseBody = [
-		`data: ${JSON.stringify({ content: assistantMessage, done: false })}\n\n`,
-		`data: ${JSON.stringify({ content: '', done: true, sources: structuredSources, pipeline: null })}\n\n`
-	].join('');
-
-	await page.route(/\/chat/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'text/event-stream',
-			body: sseBody
-		});
-	});
+function defaultChatFrames() {
+	return [
+		{ content: ASSISTANT_MESSAGE, done: false },
+		{ content: '', done: true, sources: chatSources(), pipeline: null }
+	];
 }
 
-async function mockHistoryApi(page: Page) {
-	await page.route(/\/history/, async (route) => {
-		if (route.request().method() === 'DELETE') {
-			await route.fulfill({ status: 204, body: '' });
-			return;
-		}
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify({ history: [] })
-		});
-	});
+async function mockChatResponse(page: Page, frames: readonly unknown[] = defaultChatFrames()) {
+	await denyUnmockedRequests(page);
+	await mockChatStream(page, { frames });
+	await mockHistory(page);
+	await mockHealth(page);
 }
 
 test('chat page loads correctly', async ({ page }) => {
 	await mockChatResponse(page);
-	await mockHistoryApi(page);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 
-  // Check page title
-  await expect(page).toHaveTitle(/Ask · Fieldnote/);
+	// Check page title
+	await expect(page).toHaveTitle(/Ask · Fieldnote/);
 
-  // Check header
-  await expect(page.locator('h1')).toContainText('Ask the evidence.');
+	// Check header
+	await expect(page.locator('h1')).toContainText('Ask the evidence.');
 
-  // Check welcome message
-  await expect(page.locator('.welcome')).toContainText('indexed public or synthetic corpus');
+	// Check welcome message
+	await expect(page.locator('.welcome')).toContainText('indexed public or synthetic corpus');
 
-  // Check input area exists
-  await expect(page.locator('textarea')).toBeVisible();
-  await expect(page.locator('button:has-text("Send")')).toBeVisible();
+	// Check input area exists
+	await expect(page.locator('textarea')).toBeVisible();
+	await expect(page.locator('button:has-text("Send")')).toBeVisible();
 
-  // Check New Chat button
-  await expect(page.locator('button:has-text("New Chat")')).toBeVisible();
+	// Check New Chat button
+	await expect(page.locator('button:has-text("New Chat")')).toBeVisible();
 });
 
 test('can type in input field', async ({ page }) => {
 	await mockChatResponse(page);
-	await mockHistoryApi(page);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 
-  const input = page.locator('textarea');
-  await input.click();
-  await input.pressSequentially('Test question');
-  await page.waitForTimeout(300);
+	const input = page.locator('textarea');
+	await input.click();
+	await input.pressSequentially('Test question');
+	await page.waitForTimeout(300);
 
-  await expect(input).toHaveValue('Test question');
+	await expect(input).toHaveValue('Test question');
 });
 
 test('send button is disabled when input is empty', async ({ page }) => {
 	await mockChatResponse(page);
-	await mockHistoryApi(page);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 
-  const sendButton = page.locator('button:has-text("Send")');
-  await expect(sendButton).toBeDisabled();
+	const sendButton = page.locator('button:has-text("Send")');
+	await expect(sendButton).toBeDisabled();
 });
 
 test('EOF without a terminal event stays explicitly incomplete', async ({ page }) => {
-	await page.route(/\/chat/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'text/event-stream',
-			body: `data: ${JSON.stringify({ content: 'Partial answer', done: false })}\n\n`
-		});
-	});
-	await mockHistoryApi(page);
+	await mockChatResponse(page, [{ content: 'Partial answer', done: false }]);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 
@@ -118,17 +87,13 @@ test('loading exposes Stop response and abort keeps partial output incomplete', 
 	const gate = new Promise<void>((resolve) => {
 		release = resolve;
 	});
-	await page.route(/\/chat/, async (route) => {
-		await gate;
-		await route
-			.fulfill({
-				status: 200,
-				contentType: 'text/event-stream',
-				body: `data: ${JSON.stringify({ content: 'Partial answer', done: false })}\n\n`
-			})
-			.catch(() => undefined);
+	await denyUnmockedRequests(page);
+	await mockChatStream(page, {
+		frames: [{ content: 'Partial answer', done: false }],
+		hold: gate
 	});
-	await mockHistoryApi(page);
+	await mockHistory(page);
+	await mockHealth(page);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 
@@ -144,19 +109,15 @@ test('loading exposes Stop response and abort keeps partial output incomplete', 
 });
 
 test('terminal error after content is distinct from success', async ({ page }) => {
-	await page.route(/\/chat/, async (route) => {
-		const body = [
-			`data: ${JSON.stringify({ content: 'Partial answer', done: false })}\n\n`,
-			`data: ${JSON.stringify({
-				done: true,
-				error: 'generation failed',
-				error_code: 'chat_failed',
-				request_id: 'req-1'
-			})}\n\n`
-		].join('');
-		await route.fulfill({ status: 200, contentType: 'text/event-stream', body });
-	});
-	await mockHistoryApi(page);
+	await mockChatResponse(page, [
+		{ content: 'Partial answer', done: false },
+		{
+			done: true,
+			error: 'generation failed',
+			error_code: 'chat_failed',
+			request_id: 'req-1'
+		}
+	]);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 
@@ -172,7 +133,8 @@ test('terminal error after content is distinct from success', async ({ page }) =
 
 test('draft survives ordinary in-app navigation', async ({ page }) => {
 	await mockChatResponse(page);
-	await mockHistoryApi(page);
+	await mockResearchApi(page);
+	await mockEvidenceApi(page);
 	await page.goto('/ask');
 	await page.locator('.chat-container[data-hydrated="true"]').waitFor();
 	await page.locator('textarea').fill('unfinished draft');

@@ -1,108 +1,29 @@
 import { test, expect, type Page } from '@playwright/test';
+import { denyUnmockedRequests, mockResearchApi } from './helpers';
+import {
+	DEFAULT_REPORT_ID,
+	experimentListFixture,
+	featureExperimentReportFixture
+} from './fixtures';
 
-const REPORT_ID = 'medical_semantic_chunking_exp';
+const REPORT_ID = DEFAULT_REPORT_ID;
 
-function variant(name: string, ndcg: number) {
-	return {
-		name,
-		run_dir: `20260417T183423Z_${name}`,
-		metrics: {
-			query_count: 57,
-			status: 'degraded',
-			ndcg_at_k: ndcg,
-			mrr: 0.6459064327485381,
-			hit_rate_at_k: 0.7894736842105263,
-			latency_p50_ms: 226
-		}
-	};
-}
-
-function reportFixture() {
-	return {
-		experiment_name: REPORT_ID,
-		timestamp: '2026-04-18T12:00:00Z',
-		config: {
-			name: REPORT_ID,
-			baseline: {
-				name: 'baseline',
-				chunking_strategy: 'chonkie_semantic',
-				query_understanding: false
-			},
-			variants: [
-				{
-					name: 'medical_chunking',
-					chunking_strategy: 'medical_semantic',
-					query_understanding: false
-				},
-				{
-					name: 'query_understanding',
-					chunking_strategy: 'chonkie_semantic',
-					query_understanding: true
-				},
-				{
-					name: 'both_features',
-					chunking_strategy: 'medical_semantic',
-					query_understanding: true
-				}
-			]
-		},
-		baseline: variant('baseline', 0.6596215032368163),
-		variants: [
-			variant('medical_chunking', 0.6596215032368163),
-			variant('query_understanding', 0.7008913796906576),
-			variant('both_features', 0.7008913796906576)
-		],
-		winner: { name: 'query_understanding' },
-		primary_metric: 'ndcg@5',
-		target_improvement: 0.03,
-		any_target_met: true,
-		_artifact: {
-			report_id: REPORT_ID,
-			report_sha256: 'a'.repeat(64),
-			schema_kind: 'legacy_feature_addition',
-			availability: 'available',
-			config_ref: 'medical_semantic_exp',
-			config_binding: 'explicit_archive_association',
-			comparable: false
-		}
-	};
-}
-
-async function mockFeatureApi(
-	page: Page,
-	options: { listStatus?: number } = {}
-) {
+async function mockFeatureApi(page: Page, options: { listStatus?: number } = {}) {
 	const { listStatus = 200 } = options;
 	const requested: string[] = [];
-	await page.route(/\/experiments$/, async (route) => {
-		await route.fulfill({
+	await denyUnmockedRequests(page);
+	await mockResearchApi(page, {
+		experiments: {
 			status: listStatus,
-			contentType: 'application/json',
-			body: JSON.stringify(
+			body:
 				listStatus === 200
-					? {
-							configs: [],
-							reports: [
-								{
-									file: `experiments/outputs/${REPORT_ID}_report.json`,
-									report_id: REPORT_ID,
-									schema_kind: 'legacy_feature_addition',
-									availability: 'available',
-									config_ref: 'medical_semantic_exp'
-								}
-							]
-						}
+					? experimentListFixture([REPORT_ID])
 					: { detail: 'Missing X-API-Key header' }
-			)
-		});
-	});
-	await page.route(/\/experiments\/medical_semantic_chunking_exp\/results$/, async (route) => {
-		requested.push(REPORT_ID);
-		await route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: JSON.stringify(reportFixture())
-		});
+		},
+		reports: {
+			[REPORT_ID]: { status: 200, body: featureExperimentReportFixture() }
+		},
+		onReportRequest: (reportId) => requested.push(reportId)
 	});
 	return requested;
 }

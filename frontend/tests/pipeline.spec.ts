@@ -1,64 +1,15 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+	denyUnmockedRequests,
+	mockChatStream,
+	mockEvaluationApi,
+	mockHealth,
+	mockHistory
+} from './helpers';
+import { ASSISTANT_MESSAGE, pipelineChatSources, pipelineTrace } from './fixtures';
 
 const API_URL = process.env.API_URL || 'http://localhost:8000';
 const HAS_EXPLICIT_API_URL = Boolean(process.env.API_URL);
-const assistantMessage = 'LDL cholesterol is often called "bad" cholesterol because elevated levels increase cardiovascular risk.';
-const structuredSources = [
-	{
-		label: 'MOH Lipids Guidance page 2',
-		source: 'moh.gov.sg',
-		url: 'https://www.moh.gov.sg/resources-statistics/reports/lipids-guidance',
-		page: 2
-	},
-	{
-		label: 'HealthHub Cholesterol Guide',
-		source: 'healthhub.sg',
-		url: 'https://www.healthhub.sg/a-z/diseases-and-conditions/high-blood-cholesterol'
-	},
-	{
-		label: 'MOH Lipids Guidance page 2',
-		source: 'moh.gov.sg',
-		url: 'https://www.moh.gov.sg/resources-statistics/reports/lipids-guidance',
-		page: 2
-	}
-];
-const mockPipeline = {
-	retrieval: {
-		query: 'What is LDL cholesterol?',
-		top_k: 5,
-		timing_ms: 120,
-		score_weights: {
-			semantic: 0.6,
-			keyword: 0.2,
-			source: 0.2
-		},
-		documents: [
-			{
-				id: 'doc-1',
-				content: 'LDL cholesterol contributes to plaque buildup in arteries and is a major cardiovascular risk factor.',
-				source: 'healthhub.sg',
-				page: 2,
-				semantic_score: 0.91,
-				keyword_score: 0.72,
-				source_boost: 0.9,
-				combined_score: 0.87,
-				rank: 1
-			}
-		]
-	},
-	context: {
-		total_chunks: 3,
-		total_chars: 1480,
-		sources: ['healthhub.sg', 'moh.gov.sg'],
-		preview: 'LDL cholesterol contributes to plaque buildup and higher cardiovascular risk.'
-	},
-	generation: {
-		model: 'qwen3.5-flash',
-		timing_ms: 420,
-		tokens_estimate: 180
-	},
-	total_time_ms: 540
-};
 
 async function isBackendAvailable(request: APIRequestContext): Promise<boolean> {
 	if (!HAS_EXPLICIT_API_URL) {
@@ -86,17 +37,19 @@ async function isBackendAvailable(request: APIRequestContext): Promise<boolean> 
 }
 
 async function mockChatResponse(page: Page, includePipeline = true) {
-	const sseBody = [
-		`data: ${JSON.stringify({ content: assistantMessage, done: false })}\n\n`,
-		`data: ${JSON.stringify({ content: '', done: true, sources: structuredSources, ...(includePipeline ? { pipeline: mockPipeline } : {}) })}\n\n`
-	].join('');
-
-	await page.route(/\/chat/, async (route) => {
-		await route.fulfill({
-			status: 200,
-			contentType: 'text/event-stream',
-			body: sseBody
-		});
+	await denyUnmockedRequests(page);
+	await mockHistory(page);
+	await mockHealth(page);
+	await mockChatStream(page, {
+		frames: [
+			{ content: ASSISTANT_MESSAGE, done: false },
+			{
+				content: '',
+				done: true,
+				sources: pipelineChatSources(),
+				...(includePipeline ? { pipeline: pipelineTrace() } : {})
+			}
+		]
 	});
 }
 
@@ -415,18 +368,12 @@ test.describe('Sources Display', () => {
 	});
 
 	test('legacy string sources still render during rollout', async ({ page }) => {
-		await page.unrouteAll();
 		const legacySources = ['healthhub.sg', 'plain source title'];
-		const sseBody = [
-			`data: ${JSON.stringify({ content: assistantMessage, done: false })}\n\n`,
-			`data: ${JSON.stringify({ content: '', done: true, sources: legacySources, pipeline: null })}\n\n`
-		].join('');
-		await page.route(/\/chat/, async (route) => {
-			await route.fulfill({
-				status: 200,
-				contentType: 'text/event-stream',
-				body: sseBody
-			});
+		await mockChatStream(page, {
+			frames: [
+				{ content: ASSISTANT_MESSAGE, done: false },
+				{ content: '', done: true, sources: legacySources, pipeline: null }
+			]
 		});
 
 		await sendMessage(page, 'What is LDL cholesterol?');
@@ -597,18 +544,6 @@ test.describe('Error Handling', () => {
 	});
 
 	test('New Chat clears messages', async ({ page }) => {
-		await page.route(/\/history/, async (route) => {
-			if (route.request().method() === 'DELETE') {
-				await route.fulfill({ status: 204, body: '' });
-				return;
-			}
-			await route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({ history: [] })
-			});
-		});
-
 		await sendMessage(page, 'Test message');
 
 		await expect(page.locator('.message.user')).toBeVisible();
@@ -638,6 +573,9 @@ test.describe('Error Handling', () => {
 
 test.describe('Navigation', () => {
 	test('can navigate to eval page', async ({ page }) => {
+		await denyUnmockedRequests(page);
+		await mockHistory(page);
+		await mockEvaluationApi(page);
 		await page.goto('/ask');
 		await page.goto('/eval');
 		await expect(page).toHaveURL(/eval/);

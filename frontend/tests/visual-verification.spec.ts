@@ -1,8 +1,9 @@
-import { test, expect, type Page } from '@playwright/test';
-import { proxyBrowserApiRequests } from './helpers';
+import { test } from '@playwright/test';
+import { denyUnmockedRequests, proxyBrowserApiRequests } from './helpers';
 
 test.describe('Visual Verification - Quality Metrics', () => {
 	test('captures screenshot of quality metrics dashboard', async ({ page }) => {
+		await denyUnmockedRequests(page);
 		await proxyBrowserApiRequests(page);
 		await page.goto('/eval');
 		await page.waitForSelector('.eval-container', { timeout: 5000 });
