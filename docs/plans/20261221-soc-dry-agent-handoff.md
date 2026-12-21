@@ -143,25 +143,19 @@ in the findings, section 9.
 
 ## Phase checklist
 
-- [ ] **P0** Proof foundation — test support, default-deny routing in every browser spec,
-      HTTP contract fixtures recorded on `75f0128`, route tests for every run-scoped
-      evaluation handler, direct tests of existing pure lib exports. No production change.
-- [ ] **P1** Frontend model layer — `format.ts`, `labels.ts`, `ApiError`/`isUnauthorized`,
-      request sequencing, report-selection controller, chat stream reducer and chat
-      view-model, `eval.ts` split with re-exports.
-- [ ] **P2** Frontend view/controller split — feature evidence, dataset view-model,
-      evidence browser, shared load notices, evaluation/ablation/experiments formatting,
-      pipeline projection, chat page re-pointed, shared types.
-- [ ] **P3** Backend presentation — single auth guard, single error translation, experiment
-      artifacts out of the route, route-to-usecase pattern plus contract, `evaluate-single`
-      orchestration moved, vocabulary single-sourced, response models behind fixtures,
-      OpenAPI 400s documented.
-- [ ] **P4** Backend services — confined reads, bounded L6 framing, `research_catalog` by
-      kind, `artifact_service` by responsibility, document projection, pydantic-ai retry
-      plan and judge wrappers; P4.7 and P4.8 only if approved.
-- [ ] **P5** Shared CSS for the 45 identical rules, gated on computed-style equality.
-- [ ] **P6** Tooling — demo-env script hardening with tests, action SHA pins, role-variable
-      inventory in `docs/configuration.md`.
+- [x] **P0** Proof foundation — implementation in `729e43d` (backend) and `a479b17`
+      (frontend). Tests only.
+- [x] **P1** Frontend model layer — implementation in `6c729de` (P1.1–P1.4, P1.7),
+      `13ee577` (P1.5) and `c19becd` (P1.6).
+- [x] **P2** Frontend view/controller split — implementation in `c17a01f` (P2.1–P2.4),
+      `6976115` (P2.5–P2.8) and `edc47e8` (P2.3 review fix).
+- [x] **P3** Backend presentation — implementation in `6e4cd02`. `evaluate-single` maps 503
+      only for dependency-load failure (review fix).
+- [x] **P4** Backend services — implementation in `505be67`. P4.7 deferred (D13); P4.8
+      preserved unchanged (D14).
+- [x] **P5** Shared CSS — implementation in `89d4ae6`. 27 of 37 recomputed duplicate rule
+      keys moved; 10 left scoped with reasons. Computed-style baseline committed.
+- [x] **P6** Tooling — implementation in `88b529f` (IDN fix included).
 
 ## Final delivery format
 
@@ -181,8 +175,8 @@ Listed with evidence in the findings: unhandled clipboard rejection (FE-X1), a c
 assertion in `quality-metrics.spec.ts` (FE-X2), the unhandled malformed-config error in
 `get_experiment_config` (BE-X2), one fallback judge session per instance (BE-X3), the
 demo-env secret file's permission window and path policy (BE-X4), the check/open race in
-`_safe_file` (BE-X5). The L6 line-size guard that runs after allocation (BE-X1) is fixed
-only if D12 is approved.
+`_safe_file` (BE-X5). The L6 line-size guard that runs after allocation (BE-X1) was
+addressed under approved D12 in P4.2 (`505be67`), with observable counts unchanged.
 
 ## How this package was produced
 
@@ -194,5 +188,76 @@ and cross-checked against this one. Neither is an approval of anything.
 
 ## Progress log
 
-No implementation yet. Append one entry per approved phase: commit IDs, gate numbers,
-fixture/baseline status, deviations and the next approval request.
+### 2026-12-21 — owner approved the full P0–P6 scope; all phases implemented
+
+Every phase was implemented with tests first per seam and reviewed by a reviewer
+subagent. Commits on `main` (after the plan-docs commit `b2d966e`, not pushed at the
+time of writing):
+
+| Phase | Commit | Scope |
+|---|---|---|
+| P6 | `88b529f` | demo-env script hardening + 52 tests, action SHA pins, role-variable inventory |
+| P0 backend | `729e43d` | HTTP contract capture + 6 recorded fixtures, run-scoped evaluation route tests |
+| P0 frontend | `a479b17` | shared Playwright fixtures/helpers, default-deny routing, 31 pure lib tests |
+| P1 base | `6c729de` | `format.ts`, `labels.ts`, `ApiError`/`isUnauthorized`, `client-resource.ts`, `eval.ts` split |
+| P1.5 | `13ee577` | report-selection controller shared by evaluations and features pages |
+| P1.6 | `c19becd` | chat stream reducer + chat view model; removed test-only `classifyStreamOutcome` |
+| P3 | `6e4cd02` | single auth guard, artifact error translation, `experiment_artifacts` usecase, route→usecase boundary + import-linter contract, `single_evaluation.py`, single-sourced vocab, 10 typed responses, OpenAPI 400s |
+| P4 | `505be67` | `bounded_files.py`, bounded L6 framing, catalog by kind, artifact service split into reader/history/ablation, document projection + usecase, retry plan, judge constructor |
+| P2.1–P2.4 | `c17a01f` | feature-evidence model/content, research view-model, evidence utils, `ResearchResourceState` |
+| P2.5–P2.8 | `6976115` | experiments/ablation/pipeline helpers, shared confidence types |
+| P2.3 fix | `edc47e8` | preserve list-page PDF location formatting via `normalizePage` parameter |
+| P5 | `89d4ae6` | 27 identical CSS rule keys consolidated into `research.css`; computed-style baseline gate |
+
+Final gates (re-run after P5, working tree clean):
+
+- `bash scripts/check_backend.sh lint` under the evaluation env: exit 0 (ruff, 398 files
+  formatted, mypy clean on 180 source files, import-linter **5 kept / 0 broken**, bandit,
+  docs consistency).
+- Backend full suite: **2,463 passed, 10 skipped, 115 deselected**.
+- HTTP contract fixtures: unchanged (`git status` clean); contract suite 14 passed.
+- `bun run check`: 0 errors, 0 warnings; `bun run build`: success.
+- `bun run test`: **272 collected, 263 passed, 9 skipped** (baseline 117/108/9).
+- CSS computed-style baseline: 16 routes × desktop/mobile, passes; byte-identical under
+  normal runs (only `QNA_RECORD_CSS=1` writes it).
+
+Decisions and deviations recorded during implementation:
+
+- D9 applied with the scoped contract; `allow_indirect_imports = true` is used so the
+  contract checks direct route imports only (routes legitimately call `src.usecases`).
+- P3.7: typed responses added for 10 endpoints; raw archived payloads remain `dict[str, Any]`
+  (`/experiments/{name}/results`, `/experiments/{name}/config`, `/evaluation/latest`,
+  `/evaluation/run/{run_dir}`, `/evaluation/steps/{stage}`, `/documents/{doc_id}`).
+- P3 also de-duplicated a fourth auth-guard copy in `routes/config.py`; P3.3's
+  `build_evaluation_service` takes an optional `comprehensive_ablation_dir` to preserve
+  test monkeypatches of the route `Path`.
+- P2.1 content module lives at `frontend/src/lib/content/feature-evidence-content.ts`
+  (not `lib/data/`, which is excluded by the root `data/` ignore rule).
+- P2.5 left the eval page controller in place: its URL/run/tab mechanics are not
+  identical to the P1.5 report controller.
+- P2.6 moved `getPipelineStepDetails` from `PipelineFlowDiagram` and detail helpers from
+  `PipelinePanel` into `lib/utils/pipeline.ts`; `extractRetrievalConfig` stays in
+  `chat-view-model.ts` and is re-exported from `pipeline.ts`.
+- P1.1 deleted the unused `formatPercent` export in `format.ts` (and its two P0.3
+  characterization assertions, a planned dead-code removal; the Playwright count
+  reflects that −1 alongside the added pins).
+- P4.7 deferred per D13; P4.8 unchanged per D14; uncapped JSON readers left uncapped.
+- P5 left 10 rule keys scoped (`.eyebrow` conflicting variants, `.page-header`,
+  `.subtitle`, `h1`, `dt`, `.action-links a:hover`, `.source-link:hover`,
+  `.kv-row:last-child`) and moved 27. The baseline was regenerated after consolidation to
+  include the consolidated declared-property set and the comparison now rejects unexpected
+  properties; equality against the pre-consolidation baseline was verified first
+  (0 value diffs on all common properties).
+- Reviewer findings fixed before final gates: P3 `evaluate-single` 503 wrapping (now only
+  dependency-import failure), P0 backend success-status assertions, P2.3 evidence list
+  page location, P5 unexpected-property comparison, P6 IDN origins.
+- Pre-existing Pyright diagnostics in `scripts/*` and `src/evals/synthetic/generator.py`
+  (untouched since before the audit baseline `75f0128`) were observed and left unchanged;
+  the repo gates (mypy/ruff/import-linter/tests) are clean.
+- Environment reminder: run backend commands with
+  `UV_PROJECT_ENVIRONMENT=/tmp/qna-audit/venv-eval uv run --frozen --group evaluation ...`;
+  the shared `.venv` still lacks the `evaluation` group.
+
+Next approval request: none required for P0–P6 as scoped; remaining follow-ups are the
+pre-existing defects listed above and P4.7 (effective-roles resolver) whenever the owner
+wants to schedule it.
