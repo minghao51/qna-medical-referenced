@@ -12,9 +12,26 @@ from typing import TYPE_CHECKING, Any, cast
 from src.core.source_metadata import sanitize_external_url
 
 if TYPE_CHECKING:
-    from chromadb.api import Collection
+    from chromadb.api.models.Collection import Collection
 
 logger = logging.getLogger(__name__)
+
+
+def project_document_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    """Single metadata projection shared by document list items and detail."""
+    metadata = metadata if isinstance(metadata, dict) else {}
+    return {
+        "source": metadata.get("source", ""),
+        "page": metadata.get("page"),
+        "source_type": metadata.get("source_type", ""),
+        "source_class": metadata.get("source_class", ""),
+        "content_type": metadata.get("content_type", ""),
+        "canonical_label": metadata.get("canonical_label") or None,
+        "display_label": metadata.get("display_label") or None,
+        "logical_name": metadata.get("logical_name") or None,
+        "source_url": sanitize_external_url(metadata.get("source_url")),
+        "domain": metadata.get("domain") or None,
+    }
 
 
 class DocumentListingMixin:
@@ -61,21 +78,13 @@ class DocumentListingMixin:
         for index, doc_id in enumerate(ids):
             metadata = metadatas[index] if index < len(metadatas) else {}
             content = contents[index] if index < len(contents) else ""
+            projected = project_document_metadata(metadata)
             items.append(
                 {
                     "id": doc_id,
-                    "source": metadata.get("source", ""),
-                    "page": metadata.get("page"),
-                    "source_type": metadata.get("source_type", ""),
-                    "source_class": metadata.get("source_class", ""),
-                    "content_type": metadata.get("content_type", ""),
+                    **projected,
                     "content_preview": content[:200] if content else "",
                     "content_length": len(content),
-                    "canonical_label": metadata.get("canonical_label") or None,
-                    "display_label": metadata.get("display_label") or None,
-                    "logical_name": metadata.get("logical_name") or None,
-                    "source_url": sanitize_external_url(metadata.get("source_url")),
-                    "domain": metadata.get("domain") or None,
                 }
             )
 

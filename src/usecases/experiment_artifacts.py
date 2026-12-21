@@ -7,7 +7,6 @@ their module constants so tests keep patching the route module.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
@@ -17,6 +16,7 @@ from typing import Any
 
 from src.config.paths import PROJECT_ROOT
 from src.experiments.config import load_experiment_file
+from src.infra.storage.bounded_files import read_confined_bytes, sha256_hex
 
 logger = logging.getLogger(__name__)
 
@@ -49,14 +49,16 @@ def _safe_file(path: Path, root: Path) -> bool:
 
 
 def _read_bounded(path: Path, root: Path, max_bytes: int) -> tuple[bytes | None, str | None]:
-    if not _safe_file(path, root):
-        return None, "missing"
-    try:
-        with path.open("rb") as handle:
-            data = handle.read(max_bytes + 1)
-    except OSError:
+    result = read_confined_bytes(path, root=root, max_bytes=max_bytes)
+    if result.problem == "too_large":
+        return None, "oversized"
+    if result.problem == "missing" and _safe_file(path, root):
+        # Preserve the historical distinction for an existing confined file
+        # whose open/read failed with an OSError.
         return None, "unavailable"
-    return (None, "oversized") if len(data) > max_bytes else (data, None)
+    if result.problem is not None or result.data is None:
+        return None, "missing"
+    return result.data, None
 
 
 def _report_schema(data: Any) -> str | None:
@@ -88,7 +90,7 @@ def read_report(report_id: str, *, outputs_dir: Path, max_bytes: int) -> ReportR
             schema_kind=None,
             report_sha256=None,
         )
-    report_sha256 = hashlib.sha256(raw).hexdigest()
+    report_sha256 = sha256_hex(raw)
     try:
         payload = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError):

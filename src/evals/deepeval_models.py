@@ -20,12 +20,15 @@ from openai import DEFAULT_MAX_RETRIES, AsyncOpenAI, OpenAI
 from src.config.settings import settings
 from src.infra.usage import usage_call
 
-try:
+if TYPE_CHECKING:
     from deepeval.models import DeepEvalBaseLLM
-except ModuleNotFoundError:
+else:
+    try:
+        from deepeval.models import DeepEvalBaseLLM
+    except ModuleNotFoundError:
 
-    class DeepEvalBaseLLM:  # type: ignore[no-redef]
-        """Fallback base class when the optional deepeval extra is absent."""
+        class DeepEvalBaseLLM:
+            """Fallback base class when the optional deepeval extra is absent."""
 
 
 if "DEEPEVAL_TELEMETRY_OPT_OUT" not in os.environ:
@@ -478,10 +481,13 @@ def _require_judge_credential(provider: JudgeProvider) -> None:
         raise ValueError(f"Missing credential for judge provider '{provider}'; set {setting_name}.")
 
 
-def get_light_model() -> QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | PydanticAIJudgeModel:
+def _build_judge_model(
+    *, tier: str, usage_role: str
+) -> QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | PydanticAIJudgeModel:
+    """Shared parameterized constructor for light and heavy judge wrappers."""
     provider = resolve_judge_provider()
     _require_judge_credential(provider)
-    model_name = _judge_model_name(provider, "light")
+    model_name = _judge_model_name(provider, tier)
     model: QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | PydanticAIJudgeModel
     if provider == "litellm":
         model = LiteLLMJudgeModel(model_name)
@@ -493,27 +499,16 @@ def get_light_model() -> QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | Pyda
         model = PydanticAIJudgeModel(model_name)
     else:
         model = QwenModel(model_name)
-    model.usage_role = "judge_light"
+    model.usage_role = usage_role
     return model
+
+
+def get_light_model() -> QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | PydanticAIJudgeModel:
+    return _build_judge_model(tier="light", usage_role="judge_light")
 
 
 def get_heavy_model() -> QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | PydanticAIJudgeModel:
-    provider = resolve_judge_provider()
-    _require_judge_credential(provider)
-    model_name = _judge_model_name(provider, "heavy")
-    model: QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | PydanticAIJudgeModel
-    if provider == "litellm":
-        model = LiteLLMJudgeModel(model_name)
-    elif provider == "gemini":
-        model = GeminiJudgeModel(model_name)
-    elif provider == "pydantic-ai":
-        from src.evals.pydantic_ai_judge import PydanticAIJudgeModel
-
-        model = PydanticAIJudgeModel(model_name)
-    else:
-        model = QwenModel(model_name)
-    model.usage_role = "judge_heavy"
-    return model
+    return _build_judge_model(tier="heavy", usage_role="judge_heavy")
 
 
 def _generation_details(

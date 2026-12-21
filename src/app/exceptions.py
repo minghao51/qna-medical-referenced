@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 # Layer-agnostic domain exceptions live in src/core/exceptions.py;
 # alias re-exports keep them importable from here for existing importers.
 from src.core.exceptions import AppError as AppError
+from src.core.exceptions import ArtifactNotFoundError as ArtifactNotFoundError
 from src.core.exceptions import StorageError as StorageError
 from src.core.exceptions import UpstreamServiceError as UpstreamServiceError
 
@@ -19,11 +20,6 @@ from src.core.exceptions import UpstreamServiceError as UpstreamServiceError
 class InvalidInputError(AppError):
     def __init__(self, message: str, *, extra: dict[str, Any] | None = None):
         super().__init__(message=message, status_code=400, code="invalid_input", extra=extra)
-
-
-class ArtifactNotFoundError(AppError):
-    def __init__(self, message: str):
-        super().__init__(message=message, status_code=404, code="artifact_not_found")
 
 
 def _error_payload(

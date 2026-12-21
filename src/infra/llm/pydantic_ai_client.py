@@ -53,6 +53,7 @@ import math
 import time
 import uuid
 from contextlib import nullcontext
+from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
 import httpx
@@ -80,6 +81,28 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "qna-medical-referenced/0.1.0 (pydantic-ai 2.31.0 adapter)"
 SESSION_HEADER = "x-opencode-session"
+
+
+@dataclass(frozen=True)
+class _RetryPlan:
+    """Per-call attempt and backoff budget derived from configured retry settings."""
+
+    max_attempts: int
+    retry_delay: float
+    timeout: float
+
+    def delay(self, attempt: int) -> float:
+        backoff: float = self.retry_delay * (2**attempt)
+        return backoff if backoff < self.timeout else self.timeout
+
+
+def _retry_plan(*, max_retries: int, retry_delay: float, timeout: float) -> _RetryPlan:
+    """Pure retry policy shared by every adapter entry point."""
+    return _RetryPlan(
+        max_attempts=max(1, int(max_retries)),
+        retry_delay=max(0.0, retry_delay),
+        timeout=timeout,
+    )
 
 
 def _is_transient(exc: Exception) -> bool:
@@ -225,8 +248,12 @@ class PydanticAIClient:
     def generate(self, prompt: str, context: str = "") -> str:
         self._reject_running_loop("generate", "a_generate")
         # max_retries is the existing total-attempt setting, not extra retries.
-        max_attempts = max(1, int(settings.retry.max_retries))
-        for attempt in range(max_attempts):
+        plan = _retry_plan(
+            max_retries=settings.retry.max_retries,
+            retry_delay=settings.retry.retry_delay,
+            timeout=self._timeout,
+        )
+        for attempt in range(plan.max_attempts):
             try:
                 retry_span = (
                     telemetry_operation(
@@ -250,18 +277,24 @@ class PydanticAIClient:
                     raise ValueError("Empty response from Pydantic AI adapter")
                 return str(output)
             except Exception as exc:
-                if not _is_transient(exc) or attempt == max_attempts - 1:
+                if not _is_transient(exc) or attempt == plan.max_attempts - 1:
                     if _is_transient(exc):
-                        logger.error("Pydantic AI request failed after %s attempts", max_attempts)
+                        logger.error(
+                            "Pydantic AI request failed after %s attempts", plan.max_attempts
+                        )
                     raise
-                delay = min(self._timeout, max(0.0, settings.retry.retry_delay) * (2**attempt))
+                delay = plan.delay(attempt)
                 logger.warning("Pydantic AI attempt %s failed; retrying in %ss", attempt + 1, delay)
                 time.sleep(delay)
         raise RuntimeError("Unexpected error in retry logic")
 
     async def a_generate(self, prompt: str, context: str = "") -> str:
-        max_attempts = max(1, int(settings.retry.max_retries))
-        for attempt in range(max_attempts):
+        plan = _retry_plan(
+            max_retries=settings.retry.max_retries,
+            retry_delay=settings.retry.retry_delay,
+            timeout=self._timeout,
+        )
+        for attempt in range(plan.max_attempts):
             try:
                 retry_span = (
                     telemetry_operation(
@@ -286,13 +319,14 @@ class PydanticAIClient:
                     raise ValueError("Empty response from Pydantic AI adapter")
                 return str(output)
             except Exception as exc:
-                if not _is_transient(exc) or attempt == max_attempts - 1:
+                if not _is_transient(exc) or attempt == plan.max_attempts - 1:
                     if _is_transient(exc):
                         logger.error(
-                            "Pydantic AI async request failed after %s attempts", max_attempts
+                            "Pydantic AI async request failed after %s attempts",
+                            plan.max_attempts,
                         )
                     raise
-                delay = min(self._timeout, max(0.0, settings.retry.retry_delay) * (2**attempt))
+                delay = plan.delay(attempt)
                 logger.warning(
                     "Pydantic AI async attempt %s failed; retrying in %ss", attempt + 1, delay
                 )
@@ -301,9 +335,13 @@ class PydanticAIClient:
 
     async def a_generate_stream(self, prompt: str, context: str = ""):
         # max_retries is the existing total-attempt setting, not extra retries.
-        max_attempts = max(1, int(settings.retry.max_retries))
+        plan = _retry_plan(
+            max_retries=settings.retry.max_retries,
+            retry_delay=settings.retry.retry_delay,
+            timeout=self._timeout,
+        )
         emitted = False
-        for attempt in range(max_attempts):
+        for attempt in range(plan.max_attempts):
             usage = begin_usage_call(provider="pydantic-ai")
             stream_completed = False
             try:
@@ -326,7 +364,7 @@ class PydanticAIClient:
                     error_code = ErrorCode.UPSTREAM
                 else:
                     error_code = ErrorCode.INTERNAL
-                if emitted or not transient or attempt == max_attempts - 1:
+                if emitted or not transient or attempt == plan.max_attempts - 1:
                     raise
                 retry_span = start_telemetry_operation(
                     Operation.RETRY,
@@ -334,7 +372,7 @@ class PydanticAIClient:
                     retry_count=attempt + 1,
                 )
                 retry_span.finish(outcome="retry", error_code=error_code)
-                delay = min(self._timeout, max(0.0, settings.retry.retry_delay) * (2**attempt))
+                delay = plan.delay(attempt)
                 logger.warning(
                     "Pydantic AI stream attempt %s failed; retrying in %ss", attempt + 1, delay
                 )
@@ -344,8 +382,12 @@ class PydanticAIClient:
 
     def generate_structured(self, prompt: str, response_model: type[T], context: str = "") -> T:
         self._reject_running_loop("generate_structured", "a_generate_structured")
-        max_attempts = max(1, int(settings.retry.max_retries))
-        for attempt in range(max_attempts):
+        plan = _retry_plan(
+            max_retries=settings.retry.max_retries,
+            retry_delay=settings.retry.retry_delay,
+            timeout=self._timeout,
+        )
+        for attempt in range(plan.max_attempts):
             try:
                 retry_span = (
                     telemetry_operation(
@@ -367,14 +409,14 @@ class PydanticAIClient:
                 output: T = run_result.output
                 return output
             except Exception as exc:
-                if not _is_transient(exc) or attempt == max_attempts - 1:
+                if not _is_transient(exc) or attempt == plan.max_attempts - 1:
                     if _is_transient(exc):
                         logger.error(
                             "Pydantic AI structured request failed after %s attempts",
-                            max_attempts,
+                            plan.max_attempts,
                         )
                     raise
-                delay = min(self._timeout, max(0.0, settings.retry.retry_delay) * (2**attempt))
+                delay = plan.delay(attempt)
                 logger.warning(
                     "Pydantic AI structured attempt %s failed; retrying in %ss",
                     attempt + 1,
@@ -386,8 +428,12 @@ class PydanticAIClient:
     async def a_generate_structured(
         self, prompt: str, response_model: type[T], context: str = ""
     ) -> T:
-        max_attempts = max(1, int(settings.retry.max_retries))
-        for attempt in range(max_attempts):
+        plan = _retry_plan(
+            max_retries=settings.retry.max_retries,
+            retry_delay=settings.retry.retry_delay,
+            timeout=self._timeout,
+        )
+        for attempt in range(plan.max_attempts):
             try:
                 retry_span = (
                     telemetry_operation(
@@ -410,14 +456,14 @@ class PydanticAIClient:
                 output: T = run_result.output
                 return output
             except Exception as exc:
-                if not _is_transient(exc) or attempt == max_attempts - 1:
+                if not _is_transient(exc) or attempt == plan.max_attempts - 1:
                     if _is_transient(exc):
                         logger.error(
                             "Pydantic AI async structured request failed after %s attempts",
-                            max_attempts,
+                            plan.max_attempts,
                         )
                     raise
-                delay = min(self._timeout, max(0.0, settings.retry.retry_delay) * (2**attempt))
+                delay = plan.delay(attempt)
                 logger.warning(
                     "Pydantic AI async structured attempt %s failed; retrying in %ss",
                     attempt + 1,

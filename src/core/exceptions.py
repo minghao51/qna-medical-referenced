@@ -30,3 +30,27 @@ class UpstreamServiceError(AppError):
 class StorageError(AppError):
     def __init__(self, message: str = "Storage operation failed"):
         super().__init__(message=message, status_code=500, code="storage_error")
+
+
+class ArtifactNotFoundError(AppError, FileNotFoundError):
+    """A requested evaluation artifact or run directory is missing."""
+
+    def __init__(self, message: str = "Artifact not found") -> None:
+        AppError.__init__(self, message=message, status_code=404, code="artifact_not_found")
+        Exception.__init__(self, message)
+
+
+class InvalidArtifactSelectionError(AppError, ValueError):
+    """An explicit artifact or run selection was not confined/valid."""
+
+    def __init__(self, message: str = "Invalid artifact selection") -> None:
+        AppError.__init__(self, message=message, status_code=400, code="invalid_artifact_selection")
+        Exception.__init__(self, message)
+
+
+class MalformedArtifactError(AppError, ValueError):
+    """An artifact exists but its contents cannot be projected safely."""
+
+    def __init__(self, message: str = "Malformed artifact") -> None:
+        AppError.__init__(self, message=message, status_code=500, code="malformed_artifact")
+        Exception.__init__(self, message)
