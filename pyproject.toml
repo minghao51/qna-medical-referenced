@@ -197,3 +197,16 @@ name = "usecases must not import cli"
 type = "forbidden"
 source_modules = ["src.usecases"]
 forbidden_modules = ["src.cli"]
+
+# Roadmap P3.4 / decision D9: the read routers call src.usecases only. Scoped
+# to these three routers (routes/health.py imports src.rag and is out of scope).
+[[tool.importlinter.contracts]]
+name = "read routers must not import domain or data layers"
+type = "forbidden"
+source_modules = [
+    "src.app.routes.research",
+    "src.app.routes.evaluation",
+    "src.app.routes.experiments",
+]
+forbidden_modules = ["src.evals", "src.experiments", "src.ingestion", "src.infra"]
+allow_indirect_imports = true

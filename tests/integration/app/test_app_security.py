@@ -573,6 +573,32 @@ def test_evaluate_single_accepts_json_payload_with_api_key(monkeypatch, tmp_path
     assert payload["metrics"]["factual_accuracy"]["score"] == 0.9
 
 
+def test_evaluate_single_metric_runtime_missing_module_is_not_a_dependency_503(
+    monkeypatch, tmp_path: Path
+):
+    pytest.importorskip("deepeval")
+
+    def _missing_runtime_dependency():
+        raise ModuleNotFoundError("missing runtime_metric_helper")
+
+    monkeypatch.setattr(
+        "src.evals.metrics.medical.create_medical_metrics",
+        _missing_runtime_dependency,
+    )
+    client = _build_client(monkeypatch, tmp_path, api_keys="secret-key", rate_limit=50)
+
+    with pytest.raises(ModuleNotFoundError, match="runtime_metric_helper"):
+        client.post(
+            "/evaluation/evaluate-single",
+            headers={"X-API-Key": "secret-key"},
+            json={
+                "query": "What is LDL?",
+                "answer": "LDL is cholesterol.",
+                "context": "Guideline text",
+            },
+        )
+
+
 def test_documents_endpoint_uses_paginated_store_contract(monkeypatch, tmp_path: Path):
     class _FakeStore:
         def list_documents_paginated(self, *, limit, offset, source_type=None):

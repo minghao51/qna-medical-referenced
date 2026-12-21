@@ -10,6 +10,7 @@ from typing import Any, cast
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from src.app.dependencies import get_vector_store
+from src.app.schemas.documents import DocumentsListResponse
 from src.config.context import get_runtime_state
 from src.core.source_metadata import sanitize_external_url
 
@@ -30,6 +31,8 @@ def _check_store(request: Request, request_id: str | None = None) -> Any:
 
 @router.get(
     "/documents",
+    response_model=DocumentsListResponse,
+    response_model_exclude_unset=True,
     summary="List indexed documents",
     description="Get a paginated summary of all indexed document chunks",
 )

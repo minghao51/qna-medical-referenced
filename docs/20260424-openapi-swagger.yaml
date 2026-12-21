@@ -400,7 +400,10 @@ paths:
                 type: object
                 additionalProperties: true
         "400":
-          description: Invalid stage name
+          description: >-
+            Invalid stage name (detail: Invalid stage. Must be one of:
+            ['l0', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6']) or invalid explicit run_dir
+            (detail: Invalid run directory identifier)
         "404":
           description: No evaluation runs or step metrics not found
 
@@ -455,7 +458,10 @@ paths:
                   total_count:
                     type: integer
         "400":
-          description: Invalid stage name
+          description: >-
+            Invalid stage name (detail: Invalid stage. Must be one of:
+            ['l0', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6']) or invalid explicit run_dir
+            (detail: Invalid run directory identifier)
         "404":
           description: No evaluation runs exist
 
@@ -503,8 +509,8 @@ paths:
                   malformed_count:
                     type: integer
                     description: Records skipped because a JSONL line was malformed or oversized
-                  total_count:
-                    type: integer
+        "400":
+          description: "Invalid explicit run_dir (detail: Invalid run directory identifier)"
         "404":
           description: No evaluation runs or L6 records not found
 

@@ -9,27 +9,23 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from src.app.dependencies import require_authenticated_request
 from src.app.schemas.research import (
     CatalogCasesResponse,
     CatalogEntry,
     CatalogListResponse,
 )
-from src.evals.research_catalog import (
+from src.usecases.research_catalog import (
     CatalogCasesUnavailableError,
     CatalogNotFoundError,
     CatalogRevisionChangedError,
     CatalogUnavailableError,
-    get_catalog_cases,
-    get_catalog_entry,
-    list_catalog,
+    get_dataset,
+    get_dataset_cases,
+    list_datasets,
 )
 
 router = APIRouter()
-
-
-def _require_authenticated_request(request: Request) -> None:
-    if getattr(request.state, "auth", None) is None:
-        raise HTTPException(status_code=401, detail="Missing X-API-Key header")
 
 
 @router.get(
@@ -39,8 +35,8 @@ def _require_authenticated_request(request: Request) -> None:
     description="Bounded summaries of the fixed catalog allowlist and exact current-file overlap.",
 )
 def list_research_datasets(request: Request) -> CatalogListResponse:
-    _require_authenticated_request(request)
-    return CatalogListResponse.model_validate(list_catalog())
+    require_authenticated_request(request)
+    return CatalogListResponse.model_validate(list_datasets())
 
 
 @router.get(
@@ -50,9 +46,9 @@ def list_research_datasets(request: Request) -> CatalogListResponse:
     description="Current metadata for one allowlisted logical catalog ID; never a filesystem path.",
 )
 def get_research_dataset(dataset_id: str, request: Request) -> CatalogEntry:
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     try:
-        return CatalogEntry.model_validate(get_catalog_entry(dataset_id))
+        return CatalogEntry.model_validate(get_dataset(dataset_id))
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail="catalog_not_found") from exc
 
@@ -70,10 +66,10 @@ def get_research_dataset_cases(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> CatalogCasesResponse:
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     try:
         return CatalogCasesResponse.model_validate(
-            get_catalog_cases(dataset_id, revision=revision, limit=limit, offset=offset)
+            get_dataset_cases(dataset_id, revision=revision, limit=limit, offset=offset)
         )
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail="catalog_not_found") from exc

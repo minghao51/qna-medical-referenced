@@ -6,25 +6,30 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-CatalogKind = Literal[
-    "query_fixture",
-    "conversation_fixture",
-    "review_dataset",
-    "reference_csv",
-    "retrieval_index",
+from src.evals.research_catalog import (
+    Availability,
+    AvailabilityReason,
+    CaseProjection,
+    CatalogKind,
+    RecordUnit,
+    ReviewAuthority,
+)
+
+__all__ = [
+    "Availability",
+    "AvailabilityReason",
+    "CaseLocator",
+    "CaseProjection",
+    "CatalogCase",
+    "CatalogCasesResponse",
+    "CatalogEntry",
+    "CatalogKind",
+    "CatalogListResponse",
+    "CatalogOverlap",
+    "RecordUnit",
+    "ReviewAuthority",
+    "StoredTurn",
 ]
-RecordUnit = Literal["question", "conversation", "case", "row", "chunk"]
-Availability = Literal["available", "missing", "malformed", "unsupported", "inventory_reference"]
-AvailabilityReason = Literal[
-    "file_missing",
-    "root_missing",
-    "invalid_json",
-    "schema_mismatch",
-    "size_cap_exceeded",
-    "record_cap_exceeded",
-]
-CaseProjection = Literal["available", "summary_only", "unavailable"]
-ReviewAuthority = Literal["not_assessed", "manifest_declared_not_authenticated"]
 
 
 class CatalogEntry(BaseModel):

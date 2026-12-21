@@ -11,18 +11,14 @@ HTTP concerns.
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
+from src.app.dependencies import require_authenticated_request
 from src.usecases.runtime_config import get_runtime_config_view
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-def _require_authenticated_request(request: Request) -> None:
-    if getattr(request.state, "auth", None) is None:
-        raise HTTPException(status_code=401, detail="Missing X-API-Key header")
 
 
 @router.get(
@@ -31,5 +27,5 @@ def _require_authenticated_request(request: Request) -> None:
     description="Read-only snapshot of the active runtime configuration",
 )
 def get_config(request: Request) -> dict:
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     return get_runtime_config_view(llm_client=getattr(request.app.state, "llm_client", None))

@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 if TYPE_CHECKING:
+    from src.app.security import AuthContext
     from src.infra.llm.interfaces import LLMClient
     from src.infra.storage.interfaces import ChatHistoryStore
     from src.rag.protocols import VectorStoreProtocol
@@ -28,6 +29,19 @@ def _require(state: object, attr: str) -> Any:
             "construct this dependency"
         )
     return value
+
+
+def require_authenticated_request(request: Request) -> AuthContext:
+    """Return the authenticated context, or raise the shared 401 error.
+
+    Kept as an explicit call inside each handler (rather than a FastAPI
+    dependency) so mounted routers keep their route-level auth check even when
+    no API-key middleware is configured.
+    """
+    auth = getattr(request.state, "auth", None)
+    if auth is None:
+        raise HTTPException(status_code=401, detail="Missing X-API-Key header")
+    return cast("AuthContext", auth)
 
 
 def get_llm_client(request: Request) -> LLMClient:

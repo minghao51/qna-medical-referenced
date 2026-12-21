@@ -28,8 +28,25 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from src.app.dependencies import require_authenticated_request
+from src.app.routes._errors import InvalidRunDirectoryError, translate_artifact_error
 from src.app.schemas import EvaluateSingleRequest
-from src.evals.artifact_service import EvaluationService, InvalidRunDirectoryError
+from src.app.schemas.evaluation import (
+    AblationResponse,
+    AnswerQualityResponse,
+    EvaluateSingleResponse,
+    EvaluationHistoryResponse,
+    EvaluationRunListItem,
+    FullAblationResponse,
+    L6RecordsResponse,
+    StepRecordsResponse,
+)
+from src.usecases.evaluation import (
+    EvaluationDependencyMissingError,
+    EvaluationService,
+    build_evaluation_service,
+    evaluate_single,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,16 +75,11 @@ def _validate_stage(stage: str) -> str:
 
 
 def _get_evaluation_service() -> EvaluationService:
-    return EvaluationService(
+    return build_evaluation_service(
         evals_dir=EVALS_DIR,
         latest_pointer=LATEST_POINTER,
         comprehensive_ablation_dir=Path("data/evals_comprehensive_ablation"),
     )
-
-
-def _require_authenticated_request(request: Request) -> None:
-    if getattr(request.state, "auth", None) is None:
-        raise HTTPException(status_code=401, detail="Missing X-API-Key header")
 
 
 @router.get(
@@ -110,15 +122,17 @@ def get_latest_evaluation(request: Request) -> dict[str, Any]:
             }
         }
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     try:
         return _get_evaluation_service().load_latest_evaluation()
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise translate_artifact_error(exc) from exc
 
 
 @router.get(
     "/evaluation/runs",
+    response_model=list[EvaluationRunListItem],
+    response_model_exclude_unset=True,
     summary="List all evaluation runs",
     description="Get a list of all evaluation runs with basic metadata",
 )
@@ -154,12 +168,14 @@ def get_evaluation_runs(request: Request) -> list[dict[str, Any]]:
             }
         ]
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     return _get_evaluation_service().get_all_runs()
 
 
 @router.get(
     "/evaluation/history",
+    response_model=EvaluationHistoryResponse,
+    response_model_exclude_unset=True,
     summary="Get evaluation history",
     description="Get diagnostic history records; cross-run aggregates are unavailable without a verified comparison cohort",
 )
@@ -204,7 +220,7 @@ def get_evaluation_history(
             }
         }
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     limit = max(1, min(int(limit), 100))
     service = _get_evaluation_service()
     local_runs = service.local_history_runs(limit)
@@ -243,18 +259,18 @@ def get_evaluation_run(run_dir: str, request: Request) -> dict[str, Any]:
     Example:
         GET /evaluation/run/250228T120000Z_abc123
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     run_dir = _validate_run_dir(run_dir)
     try:
         return _get_evaluation_service().load_evaluation_run(run_dir)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except InvalidRunDirectoryError as exc:
-        raise HTTPException(status_code=400, detail="Invalid run directory identifier") from exc
+    except (FileNotFoundError, InvalidRunDirectoryError) as exc:
+        raise translate_artifact_error(exc) from exc
 
 
 @router.get(
     "/evaluation/ablation",
+    response_model=AblationResponse,
+    response_model_exclude_unset=True,
     summary="Get ablation study results",
     description="Get retrieval strategy comparison from ablation study",
 )
@@ -296,11 +312,11 @@ def get_ablation_results(request: Request) -> dict[str, Any]:
             ]
         }
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     try:
         return _get_evaluation_service().load_ablation_results()
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise translate_artifact_error(exc) from exc
     except ValueError as exc:
         logger.error("Failed to load ablation results: %s", exc)
         raise HTTPException(status_code=500, detail="Failed to load ablation results") from exc
@@ -308,6 +324,8 @@ def get_ablation_results(request: Request) -> dict[str, Any]:
 
 @router.get(
     "/evaluation/ablation/full",
+    response_model=FullAblationResponse,
+    response_model_exclude_unset=True,
     summary="Get comprehensive ablation study results",
     description="Get all variant results from the focused ablation study with clean-state isolation",
 )
@@ -327,12 +345,14 @@ def get_full_ablation_results(request: Request) -> dict[str, Any]:
     Example:
         GET /evaluation/ablation/full
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     return _get_evaluation_service().load_full_ablation_results()
 
 
 @router.get(
     "/evaluation/steps/{stage}/records",
+    response_model=StepRecordsResponse,
+    response_model_exclude_unset=True,
     summary="Get detailed records for a stage",
     description="Get detailed records for debugging and drill-down",
 )
@@ -363,19 +383,19 @@ def get_step_records(
     Example:
         GET /evaluation/steps/l3/records?limit=50&run_dir=250228T120000Z_abc123
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     stage_name = _validate_stage(stage)
     limit = max(1, min(int(limit), 500))
     try:
         return _get_evaluation_service().load_step_records(stage_name, limit, run_dir)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except InvalidRunDirectoryError as exc:
-        raise HTTPException(status_code=400, detail="Invalid run directory identifier") from exc
+    except (FileNotFoundError, InvalidRunDirectoryError) as exc:
+        raise translate_artifact_error(exc) from exc
 
 
 @router.get(
     "/evaluation/l6/records",
+    response_model=L6RecordsResponse,
+    response_model_exclude_unset=True,
     summary="Get L6 answer quality per-query records",
     description="Get detailed per-query records for L6 answer quality drill-down",
 )
@@ -406,14 +426,12 @@ def get_l6_records(
     Example:
         GET /evaluation/l6/records?limit=50&run_dir=250228T120000Z_abc123
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     limit = max(1, min(int(limit), 500))
     try:
         return _get_evaluation_service().load_l6_records(limit, run_dir)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except InvalidRunDirectoryError as exc:
-        raise HTTPException(status_code=400, detail="Invalid run directory identifier") from exc
+    except (FileNotFoundError, InvalidRunDirectoryError) as exc:
+        raise translate_artifact_error(exc) from exc
 
 
 @router.get(
@@ -451,14 +469,12 @@ def get_step_metrics(stage: str, request: Request, run_dir: str | None = None) -
             "quality_score": 0.92
         }
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     stage_name = _validate_stage(stage)
     try:
         return _get_evaluation_service().load_step_metrics(stage_name, run_dir)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except InvalidRunDirectoryError as exc:
-        raise HTTPException(status_code=400, detail="Invalid run directory identifier") from exc
+    except (FileNotFoundError, InvalidRunDirectoryError) as exc:
+        raise translate_artifact_error(exc) from exc
     except ValueError as exc:
         logger.exception("Failed to load step metrics for stage %s", stage_name)
         raise HTTPException(status_code=500, detail="Internal server error") from exc
@@ -466,6 +482,8 @@ def get_step_metrics(stage: str, request: Request, run_dir: str | None = None) -
 
 @router.get(
     "/evaluation/answer-quality/{run_dir}",
+    response_model=AnswerQualityResponse,
+    response_model_exclude_unset=True,
     summary="Get DeepEval answer quality results",
     description="Get detailed LLM-judged answer quality metrics for a specific evaluation run",
 )
@@ -505,18 +523,18 @@ def get_answer_quality_details(run_dir: str, request: Request) -> dict[str, Any]
             ]
         }
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     run_dir = _validate_run_dir(run_dir)
     try:
         return _get_evaluation_service().load_answer_quality_details(run_dir)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except InvalidRunDirectoryError as exc:
-        raise HTTPException(status_code=400, detail="Invalid run directory identifier") from exc
+    except (FileNotFoundError, InvalidRunDirectoryError) as exc:
+        raise translate_artifact_error(exc) from exc
 
 
 @router.post(
     "/evaluation/evaluate-single",
+    response_model=EvaluateSingleResponse,
+    response_model_exclude_unset=True,
     summary="Evaluate a single answer",
     description="Evaluate one query-answer-context pair using DeepEval metrics (for debugging)",
 )
@@ -556,39 +574,16 @@ async def evaluate_single_answer(
             }
         }
     """
-    _require_authenticated_request(request)
+    require_authenticated_request(request)
     try:
-        from deepeval.metrics.indicator import safe_a_measure
-        from deepeval.test_case import LLMTestCase
-
-        from src.evals.metrics.medical import METRIC_SPECS, create_medical_metrics
-    except ModuleNotFoundError as exc:
+        metrics = await evaluate_single(
+            query=payload.query,
+            answer=payload.answer,
+            context=payload.context,
+        )
+    except EvaluationDependencyMissingError as exc:
         raise HTTPException(
             status_code=503,
             detail="DeepEval dependency is not installed. Run `uv sync --group evaluation`.",
         ) from exc
-    test_case = LLMTestCase(
-        input=payload.query,
-        actual_output=payload.answer,
-        retrieval_context=[payload.context],
-    )
-
-    results = {}
-    for spec, metric in zip(METRIC_SPECS, create_medical_metrics(), strict=True):
-        try:
-            await safe_a_measure(
-                metric,
-                test_case,
-                ignore_errors=False,
-                skip_on_missing_params=False,
-            )
-            results[spec.key] = {
-                "score": metric.score if metric.score is not None else 0.0,
-                "reason": metric.reason if hasattr(metric, "reason") else None,
-                "error": getattr(metric, "error", None),
-            }
-        except Exception as e:
-            logger.error("Failed to measure metric %s: %s", spec.key, e)
-            results[spec.key] = {"score": 0.0, "error": "Metric evaluation failed"}
-
-    return {"query": payload.query, "answer": payload.answer, "metrics": results}
+    return {"query": payload.query, "answer": payload.answer, "metrics": metrics}
