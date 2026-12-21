@@ -56,6 +56,9 @@ Active design documents:
 - [Maintainability agent handoff](plans/maintainability-agent-handoff.md) — Start here for the verified project/setup improvement plan; implementation requires approval
 - [Maintainability implementation specification](plans/maintainability-implementation-plan.md) — Sequenced work packages, contracts, acceptance gates, ownership and rollback
 - [Verified findings and corrections](plans/maintainability-verification.md) — Source evidence and corrections to the earlier review, including test/coverage counts
+- [SoC/DRY audit findings (2026-12-21)](plans/20261221-soc-dry-audit-findings.md) — Verified separation-of-concerns and duplication findings for the PR #3 change set, with baseline evidence and owner decisions
+- [SoC/DRY implementation specification](plans/20261221-soc-dry-implementation-plan.md) — Phased consolidation plan (P0–P6) with identical-functionality rules, gates and risks; implementation requires approval
+- [SoC/DRY agent pickup handoff](plans/20261221-soc-dry-agent-handoff.md) — Start here for the refactor: read-first list, approval request, decision gates and phase checklist
 
 - [Multi-harness migration planning package](plans/migration/README.md) — Implementation spec, phased plan, decision register, and environment/API-key guide
 - [Audit follow-ups (2026-10-30)](plans/migration/20261030-audit-followups.md) — Open items after the `d6d3455` hardening commit: profile ratification, admin authorization, read-only boot, contract drift, and test hygiene
