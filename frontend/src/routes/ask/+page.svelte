@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { getContext, onMount, tick } from 'svelte';
-	import type { ChatSource, Message, MessageStatus, SourceDomainType, PipelineTrace as PipelineTraceType } from '$lib/types';
+	import type { HealthResponse, Message } from '$lib/types';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import SourceQualityIndicator from '$lib/components/SourceQualityIndicator.svelte';
-	import { getDomainType } from '$lib/confidenceCalculator';
 	import { SseDecoder } from '$lib/utils/sse';
 	import type { ChatState } from '$lib/conversation-state.svelte';
 	import {
@@ -14,7 +13,6 @@
 		chatFetchRequest,
 		apiErrorFromResponse
 	} from '$lib/utils/api';
-	import { getSafeExternalUrl } from '$lib/utils/url';
 	import {
 		CHAT_SOURCE_TYPE_LABELS,
 		SOURCE_CLASS_LABELS,
@@ -22,7 +20,17 @@
 		titleCase
 	} from '$lib/utils/labels';
 	import { createRequestSequence } from '$lib/utils/client-resource';
-	import type { HealthResponse } from '$lib/types';
+	import { initialChatStreamState, reduceChatFrame, finishChatStream } from '$lib/utils/chat-stream';
+	import {
+		buildSourceDistribution,
+		extractRetrievalConfig,
+		formatMessageStatus as statusLabel,
+		formatMessageTime as formatTime,
+		getRenderableSources as collectRenderableSources,
+		hasPipeline,
+		summarizeTurns,
+		type RenderableSource
+	} from '$lib/utils/chat-view-model';
 	import '../../lib/styles/markdown.css';
 
 	const MAX_MESSAGE_LENGTH = 2000;
@@ -48,20 +56,6 @@
 	let MarkdownRendererComponent = $state<typeof import('$lib/components/MarkdownRenderer.svelte').default | null>(null);
 	let activeStreamController: AbortController | null = null;
 	const requestSequence = createRequestSequence();
-
-	type RenderableSource = {
-		canonicalLabel: string;
-		displayLabel: string;
-		source: string;
-		url: string | null;
-		page?: number;
-		sourceType: string;
-		sourceClass: string;
-		domain: string | null;
-		domainType: SourceDomainType;
-		contentType?: string;
-		key: string;
-	};
 
 	async function loadHistory() {
 		if (chat.messages.length > 0) {
@@ -185,45 +179,32 @@
 			}
 
 			const stream = new SseDecoder();
-			let terminal: 'complete' | 'error' | null = null;
-			let malformed = false;
+			let streamState = initialChatStreamState();
 
 			const applyFrames = async (frames: string[]): Promise<void> => {
 				for (const dataStr of frames) {
 					if (!requestSequence.isCurrent(generation)) return;
-					let data: Record<string, unknown>;
-					try {
-						const parsed = JSON.parse(dataStr);
-						if (!parsed || typeof parsed !== 'object') {
-							malformed = true;
-							continue;
-						}
-						data = parsed as Record<string, unknown>;
-					} catch {
-						malformed = true;
-						console.error('Failed to parse SSE data frame');
-						continue;
-					}
-					if (typeof data.content === 'string') {
-						assistantMessage.content += data.content;
-					}
-					if (data.done === true) {
-						if (data.sources) assistantMessage.sources = data.sources as Message['sources'];
-						if (data.pipeline) {
-							assistantMessage.pipeline = data.pipeline as PipelineTraceType;
-						}
-						if (data.error) {
-							terminal = 'error';
-							assistantMessage.status = 'error';
-							const code = data.error_code ? `[${data.error_code}] ` : '';
-							const req = data.request_id ? ` (request ${data.request_id})` : '';
-							error = `${code}${String(data.error)}${req}`;
-							announcement = 'Response failed.';
-						} else {
-							terminal = 'complete';
-							assistantMessage.status = 'complete';
-							announcement = 'Response complete.';
-						}
+					const previousState = streamState;
+					streamState = reduceChatFrame(streamState, dataStr);
+					const malformedFrame =
+						streamState === previousState ||
+						(!previousState.malformed && streamState.malformed);
+					if (malformedFrame) continue;
+
+					assistantMessage.content = streamState.content;
+					if (streamState.sources !== null) assistantMessage.sources = streamState.sources;
+					if (streamState.pipeline !== null) assistantMessage.pipeline = streamState.pipeline;
+					assistantMessage.status =
+						streamState.terminal === 'error'
+							? 'error'
+							: streamState.terminal === 'complete'
+								? 'complete'
+								: 'pending';
+					if (streamState.error !== null) error = streamState.error;
+					if (streamState.terminal === 'complete') {
+						announcement = 'Response complete.';
+					} else if (streamState.terminal === 'error') {
+						announcement = 'Response failed.';
 					}
 					messages = [...messages.slice(0, -1), { ...assistantMessage }];
 					await tick();
@@ -240,11 +221,12 @@
 			await applyFrames(stream.finish());
 			if (!requestSequence.isCurrent(generation)) return;
 
-			if (terminal === null) {
+			streamState = finishChatStream(streamState);
+			if (streamState.terminal === null) {
 				assistantMessage.status = 'incomplete';
 				announcement = 'Response incomplete; the stream ended without a completion event.';
-				if (malformed) {
-					error = 'The response stream contained malformed events; partial output is retained.';
+				if (streamState.error !== null) {
+					error = streamState.error;
 				}
 				messages = [...messages.slice(0, -1), { ...assistantMessage }];
 			}
@@ -279,18 +261,6 @@
 		}
 	}
 
-	function statusLabel(status: MessageStatus | undefined): string {
-		if (!status) return 'Recorded';
-		return status.charAt(0).toUpperCase() + status.slice(1);
-	}
-
-	function turnNumber(index: number): number {
-		let count = 0;
-		for (let position = 0; position <= index; position += 1) {
-			if (messages[position]?.role === 'assistant') count += 1;
-		}
-		return count;
-	}
 
 	function inspectTurn(index: number) {
 		inspectedIndex = index;
@@ -325,20 +295,11 @@
 		abortActiveStream();
 	}
 
-	const turns = $derived(
-		messages.flatMap((message, index) => {
-			if (message.role !== 'assistant') return [];
-			const question =
-				messages
-					.slice(0, index)
-					.reverse()
-					.find((candidate) => candidate.role === 'user')?.content ?? 'Recorded turn';
-			const number = messages
-				.slice(0, index + 1)
-				.filter((candidate) => candidate.role === 'assistant').length;
-			return [{ index, number, question, status: message.status }];
-		})
-	);
+	const turns = $derived(summarizeTurns(messages));
+
+	function turnNumber(index: number): number {
+		return turns.find((turn) => turn.index === index)?.number ?? 0;
+	}
 
 	function panelPipelineIndex(): number | null {
 		if (inspectedIndex !== null && messages[inspectedIndex]?.pipeline) return inspectedIndex;
@@ -383,10 +344,6 @@
 		setTimeout(() => { copiedIndex = null; }, 2000);
 	}
 
-	function formatTime(timestamp: number): string {
-		return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	}
-
 	onMount(() => {
 		hydrated = true;
 		loadHistory();
@@ -396,28 +353,6 @@
 			abortActiveStream();
 		};
 	});
-
-	function hasPipeline(message: Message): boolean {
-		return message.role === 'assistant' && message.pipeline !== undefined;
-	}
-
-	function extractRetrievalConfig(pipeline: PipelineTraceType): Record<string, unknown> | null {
-		const steps = pipeline.retrieval?.steps ?? [];
-		for (const step of steps) {
-			if (step.details?.search_mode !== undefined) {
-				return step.details as Record<string, unknown>;
-			}
-		}
-		return null;
-	}
-
-	function inferSourceType(source: string): string {
-		const lowered = source.toLowerCase();
-		if (lowered.endsWith('.pdf')) return 'pdf';
-		if (lowered.endsWith('.csv')) return 'reference_csv';
-		if (lowered.endsWith('.md') || lowered.endsWith('.html')) return 'html';
-		return 'other';
-	}
 
 	function sourceTypeLabel(sourceType: string): string {
 		return labelOrDefault(sourceType, CHAT_SOURCE_TYPE_LABELS, titleCase);
@@ -438,73 +373,19 @@
 		sourcePanelTabs = { ...sourcePanelTabs, [index]: tab };
 	}
 
-	function normalizeSource(source: ChatSource | string): RenderableSource {
-		if (typeof source === 'string') {
-			const safeUrl = getSafeExternalUrl(source);
-			const domain = safeUrl ? new URL(safeUrl).hostname.toLowerCase() : null;
-			const sourceType = inferSourceType(source);
-			return {
-				canonicalLabel: source,
-				displayLabel: source,
-				source,
-				url: safeUrl,
-				sourceType,
-				sourceClass: sourceType === 'reference_csv' ? 'reference_csv' : 'unknown',
-				domain,
-				domainType: domain ? getDomainType(domain) : 'unknown',
-				key: `${safeUrl ?? source}::`
-			};
-		}
-
-		const safeUrl = getSafeExternalUrl(source.source_url || source.url);
-		const canonicalLabel =
-			source.canonical_label || source.display_label || source.label || source.source || 'Unknown source';
-		const displayLabel = source.display_label || source.label || canonicalLabel;
-		const canonicalSource = source.source || source.source_url || source.url || canonicalLabel;
-		const domain = source.domain || (safeUrl ? new URL(safeUrl).hostname.toLowerCase() : null);
-		const sourceType = source.source_type || inferSourceType(canonicalSource);
-		const sourceClass =
-			source.source_class || (sourceType === 'reference_csv' ? 'reference_csv' : 'unknown');
-		return {
-			canonicalLabel,
-			displayLabel,
-			source: canonicalSource,
-			url: safeUrl,
-			page: source.page,
-			sourceType,
-			sourceClass,
-			domain,
-			domainType: source.domain_type || (domain ? getDomainType(domain) : 'unknown'),
-			contentType: source.content_type,
-			key: `${canonicalSource}::${source.page ?? ''}`
-		};
-	}
-
 	function getRenderableSources(message: Message): RenderableSource[] {
-		if (!message.sources?.length) return [];
-
-		const deduped = new Map<string, RenderableSource>();
-		for (const source of message.sources) {
-			const normalized = normalizeSource(source);
-			if (!deduped.has(normalized.key)) {
-				deduped.set(normalized.key, normalized);
-			}
-		}
-
-		return Array.from(deduped.values());
+		return collectRenderableSources(message.sources ?? []);
 	}
 
 	function buildDistribution(
 		sources: RenderableSource[],
 		field: 'sourceType' | 'sourceClass'
 	): Record<string, number> {
-		return sources.reduce<Record<string, number>>((acc, source) => {
-			const value = source[field];
-			if (!value || value === 'unknown') return acc;
-			const label = field === 'sourceType' ? sourceTypeLabel(value) : sourceClassLabel(value);
-			acc[label] = (acc[label] ?? 0) + 1;
-			return acc;
-		}, {});
+		return buildSourceDistribution(
+			sources,
+			field,
+			field === 'sourceType' ? sourceTypeLabel : sourceClassLabel
+		);
 	}
 </script>
 

@@ -1,8 +1,16 @@
 import { test, expect } from '@playwright/test';
-import { SseDecoder, classifyStreamOutcome } from '../src/lib/utils/sse';
+import { SseDecoder } from '../src/lib/utils/sse';
+import { finishChatStream, initialChatStreamState, reduceChatFrame } from '../src/lib/utils/chat-stream';
 import { normalizeApiBase, resolveApiUrl } from '../src/lib/utils/api';
 
 const encoder = new TextEncoder();
+
+function finishedOutcome(frames: readonly string[]): 'complete' | 'error' | 'incomplete' {
+	let state = initialChatStreamState();
+	for (const frame of frames) state = reduceChatFrame(state, frame);
+	state = finishChatStream(state);
+	return state.terminal ?? 'incomplete';
+}
 
 test.describe('SSE decoder', () => {
 	test('handles UTF-8 and frame boundaries split across chunks', () => {
@@ -39,18 +47,18 @@ test.describe('SSE decoder', () => {
 		expect(frames).toEqual([]);
 		const flushed = decoder.finish();
 		expect(flushed).toHaveLength(1);
-		expect(classifyStreamOutcome(flushed)).toBe('incomplete');
+		expect(finishedOutcome(flushed)).toBe('incomplete');
 	});
 });
 
 test.describe('stream outcome', () => {
 	test('requires an explicit terminal event', () => {
-		expect(classifyStreamOutcome(['{"content":"a","done":false}'])).toBe('incomplete');
-		expect(classifyStreamOutcome(['{"content":"a","done":false}', '{"done":true}'])).toBe(
+		expect(finishedOutcome(['{"content":"a","done":false}'])).toBe('incomplete');
+		expect(finishedOutcome(['{"content":"a","done":false}', '{"done":true}'])).toBe(
 			'complete'
 		);
 		expect(
-			classifyStreamOutcome([
+			finishedOutcome([
 				'{"content":"a","done":false}',
 				'{"done":true,"error":"failed","error_code":"chat_failed"}'
 			])
@@ -58,7 +66,7 @@ test.describe('stream outcome', () => {
 	});
 
 	test('malformed frames cannot establish success', () => {
-		expect(classifyStreamOutcome(['not-json', '{"content":"a"}'])).toBe('incomplete');
+		expect(finishedOutcome(['not-json', '{"content":"a"}'])).toBe('incomplete');
 	});
 });
 

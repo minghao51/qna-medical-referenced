@@ -53,24 +53,3 @@ export class SseDecoder {
 		return dataLines.length ? dataLines.join('\n') : null;
 	}
 }
-
-export type StreamOutcome = 'complete' | 'error' | 'incomplete';
-
-/** Classify buffered data frames by their explicit terminal event only. */
-export function classifyStreamOutcome(dataFrames: string[]): StreamOutcome {
-	let outcome: StreamOutcome = 'incomplete';
-	for (const frame of dataFrames) {
-		let payload: unknown;
-		try {
-			payload = JSON.parse(frame);
-		} catch {
-			continue;
-		}
-		if (!payload || typeof payload !== 'object') continue;
-		const event = payload as { done?: unknown; error?: unknown };
-		if (event.done === true) {
-			outcome = event.error ? 'error' : 'complete';
-		}
-	}
-	return outcome;
-}
