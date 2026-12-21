@@ -1,17 +1,8 @@
 <script lang="ts">
-	type Row = {
-		name: string;
-		chunking: string;
-		queryUnderstanding: string;
-		ndcg: string;
-		deltaAbsolute: string;
-		deltaRelative: string;
-		measurement: string;
-		selected: boolean;
-	};
+	import type { FeatureEvidenceRow } from '$lib/utils/feature-evidence';
 
 	type Props = {
-		rows: Row[];
+		rows: FeatureEvidenceRow[];
 		metricLabel: string;
 		onSelect: (name: string) => void;
 	};

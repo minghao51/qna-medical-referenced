@@ -2,9 +2,13 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
+	import ResearchResourceState from '$lib/components/ResearchResourceState.svelte';
 	import { getDocument } from '$lib/utils/api';
+	import {
+		formatEvidenceKind,
+		getEvidenceDisplayName,
+		getEvidenceLocation
+	} from '$lib/utils/evidence';
 	import { getSafeExternalUrl } from '$lib/utils/url';
 	import type { DocumentDetailResponse } from '$lib/types';
 
@@ -17,13 +21,14 @@
 
 	const safeSourceUrl = $derived(getSafeExternalUrl(document?.source_url));
 	const displayName = $derived(
-		document?.display_label ||
-			document?.canonical_label ||
-			document?.logical_name ||
-			document?.id?.slice(0, 16) ||
-			'Indexed chunk'
+		getEvidenceDisplayName(document ?? {}, {
+			fields: ['display_label', 'canonical_label', 'logical_name', 'id'],
+			match: 'truthy',
+			idPrefixLength: 16,
+			fallback: 'Indexed chunk'
+		})
 	);
-	const pdfPage = $derived(document?.source_type === 'pdf' ? document?.page ?? null : null);
+	const location = $derived(getEvidenceLocation(document ?? {}, 'Not provided'));
 
 	function docId(): string {
 		return page.params.id ?? '';
@@ -66,19 +71,7 @@
 			<a href="/evidence">All evidence</a>
 		</div>
 
-		{#if loadState === 'loading'}
-			<div aria-busy="true"><LoadingSkeleton count={3} type="card" /></div>
-		{:else if loadState === 'missing'}
-			<EmptyState
-				title="Chunk not found"
-				body="The exact chunk ID is not present in the current index. IDs are not reconstructed from source names or page numbers."
-			/>
-		{:else if loadState === 'error'}
-			<EmptyState
-				title="Chunk unavailable"
-				body={errorMessage || 'The indexed chunk could not be read.'}
-			/>
-		{:else if loadState === 'available' && document}
+		{#if loadState === 'available' && document}
 			<header class="chunk-header">
 				<p class="eyebrow">Evidence / indexed chunk</p>
 				<h1>{displayName}</h1>
@@ -104,11 +97,11 @@
 					<dl>
 						<div>
 							<dt>Source label</dt>
-							<dd>{document.logical_name ?? document.canonical_label ?? displayName}</dd>
+							<dd>{getEvidenceDisplayName(document, { fields: ['logical_name', 'canonical_label'], match: 'nullish', fallback: displayName })}</dd>
 						</div>
 						<div>
 							<dt>Source class</dt>
-							<dd>{document.source_class?.replaceAll('_', ' ') ?? 'Not provided'}</dd>
+							<dd>{formatEvidenceKind(document.source_class, 'Not provided')}</dd>
 						</div>
 						<div>
 							<dt>Host</dt>
@@ -116,7 +109,7 @@
 						</div>
 						<div>
 							<dt>Position</dt>
-							<dd>{pdfPage !== null ? `PDF page ${pdfPage}` : 'Not provided'}</dd>
+							<dd>{location}</dd>
 						</div>
 						<div>
 							<dt>Source updated</dt>
@@ -148,6 +141,24 @@
 					inferred from file modification time.
 				</p>
 			</section>
+		{:else if loadState !== 'available'}
+			<ResearchResourceState
+				state={loadState}
+				loadingClass=""
+				linkAlign="stretch"
+				notices={{
+					missing: {
+						title: 'Chunk not found',
+						body: 'The exact chunk ID is not present in the current index. IDs are not reconstructed from source names or page numbers.',
+						link: null
+					},
+					error: {
+						title: 'Chunk unavailable',
+						body: errorMessage || 'The indexed chunk could not be read.',
+						link: null
+					}
+				}}
+			/>
 		{/if}
 	</div>
 </AppShell>

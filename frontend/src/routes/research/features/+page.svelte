@@ -1,60 +1,37 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
 	import FeatureEvidence from '$lib/components/FeatureEvidence.svelte';
-	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
+	import ResearchResourceState from '$lib/components/ResearchResourceState.svelte';
+	import { capabilities, rerankingStudy } from '$lib/content/feature-evidence-content';
 	import { getExperiments, getExperimentResults, isUnauthorized } from '$lib/utils/api';
-	import { calculateMetricDelta, formatDecimal, metricNumber } from '$lib/utils/eval';
+	import { buildFeatureEvidenceModel } from '$lib/utils/feature-evidence';
 	import {
 		createReportSelectionController,
 		reportUrl,
 		requestedReportFromUrl
 	} from '$lib/utils/report-selection';
-	import { normalizeLegacyArchive, primaryMetricKey } from '$lib/utils/research';
-	import type { ReportLoadState, ReportMessages } from '$lib/utils/report-selection';
+	import { normalizeLegacyArchive } from '$lib/utils/research';
+	import type {
+		ReportLoadState,
+		ReportMessages,
+		ReportNotice
+	} from '$lib/utils/report-selection';
 	import type {
 		ExperimentListResponse,
 		ExperimentReport,
-		ExperimentReportSummary,
-		LegacyArchiveVariant
+		ExperimentReportSummary
 	} from '$lib/types';
-
-	type DeclaredVariant = {
-		name?: string;
-		chunking_strategy?: string;
-		query_understanding?: boolean;
-		ingestion_overrides?: unknown;
-		retrieval_overrides?: unknown;
-	};
-
-	type VariantData = {
-		name: string;
-		raw: Record<string, unknown>;
-		declared: DeclaredVariant | null;
-		normalized: LegacyArchiveVariant | null;
-		display: {
-			name: string;
-			chunking: string;
-			queryUnderstanding: string;
-			ndcg: string;
-			deltaAbsolute: string;
-			deltaRelative: string;
-			measurement: string;
-			selected: boolean;
-		};
-	};
 
 	const preferredReportId = 'medical_semantic_chunking_exp';
 
 	let loadState = $state<ReportLoadState>('loading');
-	let errorMessage = $state('');
+	let notice = $state<ReportNotice | null>(null);
 	let list = $state<ExperimentListResponse | null>(null);
 	let selectedReportId = $state('');
 	let report = $state<ExperimentReport | null>(null);
-	let variantData = $state<VariantData[]>([]);
-	let selectedName = $state('');
+	let selectedName = $state<string | undefined>(undefined);
 
 	const availableReports = $derived(
 		(list?.reports ?? []).filter(
@@ -62,118 +39,7 @@
 				item.availability === 'available' && typeof item.report_id === 'string'
 		)
 	);
-	const metricLabel = $derived.by(() => {
-		const raw = report?.primary_metric ?? '';
-		const match = raw.match(/^ndcg@(.+)$/i);
-		return match ? `nDCG@${match[1]}` : raw || 'Primary metric';
-	});
-	const rows = $derived(
-		variantData.map((item) => ({
-			...item.display,
-			selected: item.name === selectedName
-		}))
-	);
-	const selectedVariant = $derived(
-		variantData.find((item) => item.name === selectedName) ?? null
-	);
-	const allDegraded = $derived(
-		variantData.length > 0 &&
-			variantData.every(
-				(item) =>
-					item.normalized?.measurement_status === 'degraded' ||
-					item.normalized?.coverage_totals.coverage_state === 'partial'
-			)
-	);
-
-	const capabilities = [
-		{
-			title: 'Query understanding',
-			implementation: 'Rule-based classification and retrieval-parameter routing',
-			evidence: '57-query archive: nDCG@5 +0.0413 (+6.3%) for the declared variants',
-			scope: 'Declared on in the archived variants. Effective runtime configuration is unverified.',
-			refs: 'src/rag/query_understanding/classifier.py · src/rag/query_understanding/router.py'
-		},
-		{
-			title: 'Medical semantic chunking',
-			implementation: 'Optional medical-aware chunking strategy',
-			evidence: '57-query archive: identical ranking metrics to the chonkie baseline',
-			scope: 'Declared strategy only; no measurable ranking difference on this report.',
-			refs: 'src/ingestion/steps/chunking/medical_semantic.py · strategies.py'
-		},
-		{
-			title: 'Cross-encoder reranking',
-			implementation: 'Opt-in reranking stage with local model assets',
-			evidence: 'Separate 54-query retrieval study: +0.0392 nDCG, +248.5 ms p50',
-			scope: 'Different dataset and retrieval-only recovery; never pooled with the 57-query report.',
-			refs: 'src/rag/reranker.py · optional pyproject reranking group'
-		},
-		{
-			title: 'HyDE / HyPE / enrichment',
-			implementation: 'Optional query-time and index-time features',
-			evidence: '54-query note: no retrieval-quality lift; only small latency differences',
-			scope: 'Not justified by the reported retrieval evidence; effective settings unverified.',
-			refs: 'src/rag/hyde.py · src/ingestion/steps/enrich_chunks.py'
-		}
-	];
-
-	const rerankingStudy = [
-		{ variant: 'No reranking', ndcg: '0.6813', p50: '236.5 ms' },
-		{ variant: 'Cross-encoder only', ndcg: '0.7205', p50: '485.0 ms' },
-		{ variant: 'MMR only', ndcg: '0.6647', p50: '538.0 ms' },
-		{ variant: 'Both reranking', ndcg: '0.6647', p50: '774.0 ms' }
-	];
-
-	function buildRows(payload: ExperimentReport) {
-		const projection = normalizeLegacyArchive(payload);
-		const rawRows = [payload.baseline, ...payload.variants];
-		const key = primaryMetricKey(payload.primary_metric);
-		const config = (payload.config ?? {}) as {
-			baseline?: DeclaredVariant;
-			variants?: DeclaredVariant[];
-		};
-		const declaredForName = (name: string): DeclaredVariant | null =>
-			name === payload.baseline.name
-				? (config.baseline ?? null)
-				: (config.variants?.find((item) => item.name === name) ?? null);
-		const baselineMetrics = (payload.baseline.metrics ?? {}) as Record<string, unknown>;
-		const mapped: VariantData[] = rawRows.map((row) => {
-			const raw = (row.metrics ?? {}) as Record<string, unknown>;
-			const declared = declaredForName(row.name);
-			const normalized =
-				projection.variants.find((variant) => variant.name === row.name) ?? null;
-			const delta = key ? calculateMetricDelta(key, baselineMetrics[key], raw[key]) : null;
-			const value = key ? metricNumber(raw[key], key) : null;
-			const coverage = normalized?.coverage_totals.coverage_state ?? 'not recorded';
-			const status = normalized?.measurement_status ?? 'status not recorded';
-			return {
-				name: row.name,
-				raw,
-				declared,
-				normalized,
-				display: {
-					name: row.name,
-					chunking: declared?.chunking_strategy ?? 'Not declared',
-					queryUnderstanding:
-						declared?.query_understanding === true
-							? 'On'
-							: declared?.query_understanding === false
-								? 'Off'
-								: 'Not declared',
-					ndcg: formatDecimal(value, 4),
-					deltaAbsolute: delta?.absolute_label ?? 'N/A',
-					deltaRelative: delta?.relative_label ?? 'N/A',
-					measurement: `${status} · ${coverage}`,
-					selected: false
-				}
-			};
-		});
-		variantData = mapped;
-		selectedName =
-			mapped.find((item) => item.name === 'query_understanding')?.name ??
-			mapped[1]?.name ??
-			mapped[0]?.name ??
-			'';
-	}
+	const model = $derived(buildFeatureEvidenceModel(report, selectedName));
 
 	const reportMessages: ReportMessages = {
 		detailErrorFallback: 'The archived feature report could not be read.',
@@ -240,15 +106,11 @@
 		messages: reportMessages,
 		onState: (state) => {
 			loadState = state.loadState;
-			errorMessage = state.errorMessage;
+			notice = state.notice;
 			selectedReportId = state.selectedReportId;
 			list = state.list as ExperimentListResponse | null;
 			report = state.report as ExperimentReport | null;
-			if (state.report === null) {
-				variantData = [];
-			} else if (state.loadState === 'available') {
-				buildRows(state.report as ExperimentReport);
-			}
+			selectedName = undefined;
 		},
 		onReportSelected: syncUrl
 	});
@@ -299,42 +161,13 @@
 			</div>
 		{/if}
 
-		{#if loadState === 'loading'}
-			<div class="loading-panel" aria-busy="true">
-				<LoadingSkeleton count={3} type="card" />
-			</div>
-		{:else if loadState === 'unauthorized'}
-			<EmptyState
-				title="Research access required"
-				body="This private-lab feature view needs the authenticated gateway. It does not fall back to a latest report."
-			/>
-			<a class="text-link" href="/ask">Back to Ask</a>
-		{:else if loadState === 'missing'}
-			<EmptyState
-				title="Requested archived report unavailable"
-				body={selectedReportId
-					? `${selectedReportId} is not an available report in this archive. No latest report was substituted.`
-					: 'No supported archived feature report is available in this installation.'}
-			/>
-			<a class="text-link" href="/experiments">Open the config explorer</a>
-		{:else if loadState === 'unsupported'}
-			<EmptyState
-				title="Unsupported archive schema"
-				body="This report does not match the reviewed legacy shape. Its raw data remains available through the config explorer."
-			/>
-			<a class="text-link" href="/experiments">Inspect raw experiment data</a>
-		{:else if loadState === 'error'}
-			<EmptyState
-				title="Archived feature report unavailable"
-				body={errorMessage || 'The report could not be read safely.'}
-			/>
-		{:else if loadState === 'available' && report}
+		{#if loadState === 'available' && report}
 			<section class="report-banner" aria-labelledby="feature-report-title">
 				<div>
 					<p class="eyebrow">57-query report · archived aggregate</p>
 					<h2 id="feature-report-title">{#each report.experiment_name.split('_') as part, index}{#if index > 0}_{/if}{part}<wbr />{/each}</h2>
 					<p class="report-meta">
-						{report.timestamp} · primary metric {metricLabel} · target +
+						{report.timestamp} · primary metric {model.primaryMetricLabel} · target +
 						{(report.target_improvement * 100).toFixed(0)}%
 					</p>
 					<p class="report-caveat">
@@ -353,7 +186,11 @@
 					<h2 id="matrix-title">Declared variants and observed outcome</h2>
 					<p>Select a row to inspect it; selection does not certify a winner.</p>
 				</div>
-				<FeatureEvidence {rows} {metricLabel} onSelect={(name) => (selectedName = name)} />
+				<FeatureEvidence
+					rows={model.rows}
+					metricLabel={model.primaryMetricLabel}
+					onSelect={(name) => (selectedName = name)}
+				/>
 			</section>
 
 			<div class="result-grid">
@@ -361,9 +198,9 @@
 					<p class="eyebrow">Descriptive result ≠ eligible winner</p>
 					<h2 id="result-title">Reported absolute and relative change</h2>
 					<p class="delta-headline">
-						<strong>{selectedVariant?.display.deltaAbsolute ?? 'N/A'}</strong> absolute
+						<strong>{model.selected?.display.deltaAbsolute ?? 'N/A'}</strong> absolute
 						<span>·</span>
-						<strong>{selectedVariant?.display.deltaRelative ?? 'N/A'}</strong> relative
+						<strong>{model.selected?.display.deltaRelative ?? 'N/A'}</strong> relative
 					</p>
 					<p>
 						These are nDCG@5 score points and a relative percentage against the archived
@@ -371,7 +208,7 @@
 						promotion decision.
 					</p>
 					<p>
-						{allDegraded
+						{model.allDegraded
 							? 'All four variants have degraded answer measurements. Their retrieval ranking does not establish complete answer quality.'
 							: 'Measurement status varies by variant; read each state before comparing.'}
 					</p>
@@ -383,35 +220,35 @@
 
 				<section class="inspect-card" aria-labelledby="inspect-title">
 					<p class="eyebrow">Inspecting</p>
-					<h2 id="inspect-title">{selectedVariant?.name ?? 'No variant selected'}</h2>
-					{#if selectedVariant}
+					<h2 id="inspect-title">{model.selected?.name ?? 'No variant selected'}</h2>
+					{#if model.selected}
 						<dl>
 							<div>
 								<dt>Declared chunking</dt>
-								<dd>{selectedVariant.declared?.chunking_strategy ?? 'Not declared'}</dd>
+								<dd>{model.selected.declared?.chunking_strategy ?? 'Not declared'}</dd>
 							</div>
 							<div>
 								<dt>Declared query understanding</dt>
 								<dd>
-									{selectedVariant.declared?.query_understanding === true
+									{model.selected.declared?.query_understanding === true
 										? 'On'
-										: selectedVariant.declared?.query_understanding === false
+										: model.selected.declared?.query_understanding === false
 											? 'Off'
 											: 'Not declared'}
 								</dd>
 							</div>
 							<div>
-								<dt>Observed {metricLabel}</dt>
-								<dd>{selectedVariant.display.ndcg}</dd>
+								<dt>Observed {model.primaryMetricLabel}</dt>
+								<dd>{model.selected.display.ndcg}</dd>
 							</div>
 							<div>
 								<dt>Answer measurement</dt>
 								<dd>
-									{selectedVariant.normalized?.measurement_status ?? 'Not recorded'} ·
-									{selectedVariant.normalized?.coverage_totals.coverage_state ??
+									{model.selected.normalized?.measurement_status ?? 'Not recorded'} ·
+									{model.selected.normalized?.coverage_totals.coverage_state ??
 										'not recorded'}
-									({selectedVariant.normalized?.coverage_totals.measured_slots ?? 'N/A'} /
-									{selectedVariant.normalized?.coverage_totals.expected_slots ?? 'N/A'} slots)
+									({model.selected.normalized?.coverage_totals.measured_slots ?? 'N/A'} /
+									{model.selected.normalized?.coverage_totals.expected_slots ?? 'N/A'} slots)
 								</dd>
 							</div>
 							<div>
@@ -499,6 +336,13 @@
 					available in this build. No report/config association is inferred when absent.
 				</p>
 			</section>
+		{:else if loadState !== 'available'}
+			<ResearchResourceState
+				state={loadState}
+				notice={notice}
+				loadingClass="loading-panel"
+				linkAlign="start"
+			/>
 		{/if}
 	</div>
 </AppShell>
@@ -816,13 +660,6 @@
 
 	.action-links a:hover {
 		border-color: var(--teal);
-	}
-
-	.text-link {
-		align-self: flex-start;
-		color: var(--teal);
-		font-weight: 700;
-		text-underline-offset: 2px;
 	}
 
 	@media (max-width: 900px) {

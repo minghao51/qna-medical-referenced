@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
+	import ResearchResourceState from '$lib/components/ResearchResourceState.svelte';
 	import { getResearchDatasets, isUnauthorized } from '$lib/utils/api';
 	import { formatCount } from '$lib/utils/format';
-	import type { ResearchCatalogEntry, ResearchCatalogResponse } from '$lib/types';
+	import {
+		formatCatalogQuantity,
+		formatCatalogStateLabel
+	} from '$lib/utils/research-view-model';
+	import type { ResearchCatalogResponse } from '$lib/types';
 
 	type LoadState = 'loading' | 'available' | 'unauthorized' | 'error';
 
@@ -17,28 +20,6 @@
 	const entries = $derived(catalog?.datasets ?? []);
 	const overlap = $derived(catalog?.overlap?.[0] ?? null);
 	const reviewEntry = $derived(entries.find((entry) => entry.catalog_id === 'd11-review') ?? null);
-
-	function quantity(entry: ResearchCatalogEntry): string {
-		if (entry.kind === 'retrieval_index') return 'Live inventory reference';
-		if (entry.record_count === null) return 'Count unavailable';
-		const unit =
-			entry.record_unit === 'question'
-				? 'questions'
-				: entry.record_unit === 'conversation'
-					? 'conversations'
-					: entry.record_unit === 'case'
-						? 'cases'
-						: entry.record_unit === 'row'
-							? 'rows'
-							: 'chunks';
-		const turns = entry.turn_count !== null ? ` · ${formatCount(entry.turn_count, 'N/A')} turns` : '';
-		return `${formatCount(entry.record_count, 'N/A')} ${unit}${turns}`;
-	}
-
-	function stateLabel(entry: ResearchCatalogEntry): string {
-		if (entry.availability === 'inventory_reference') return 'Inventory reference';
-		return entry.availability;
-	}
 
 	async function loadCatalog() {
 		loadState = 'loading';
@@ -74,22 +55,7 @@
 
 		<ResearchNav current="/research/datasets" />
 
-		{#if loadState === 'loading'}
-			<div class="loading-panel" aria-busy="true">
-				<LoadingSkeleton count={3} type="card" />
-			</div>
-		{:else if loadState === 'unauthorized'}
-			<EmptyState
-				title="Research access required"
-				body="The dataset catalog needs the authenticated private-lab gateway. It does not fall back to cached or invented counts."
-			/>
-			<a class="text-link" href="/ask">Back to Ask</a>
-		{:else if loadState === 'error'}
-			<EmptyState
-				title="Dataset catalog unavailable"
-				body={errorMessage || 'The catalog could not be read.'}
-			/>
-		{:else}
+		{#if loadState === 'available'}
 			<div class="catalog-grid">
 				<section class="catalog-list" aria-labelledby="catalog-title">
 					<div class="section-heading">
@@ -106,9 +72,9 @@
 								>
 									<span class="card-top">
 										<span class="card-label">{entry.label}</span>
-										<span class="card-state">{stateLabel(entry)}</span>
+										<span class="card-state">{formatCatalogStateLabel(entry)}</span>
 									</span>
-									<span class="card-quantity">{quantity(entry)}</span>
+									<span class="card-quantity">{formatCatalogQuantity(entry)}</span>
 									{#if entry.availability_reason}
 										<span class="card-reason">{entry.availability_reason.replaceAll('_', ' ')}</span>
 									{/if}
@@ -174,6 +140,24 @@
 					</section>
 				</aside>
 			</div>
+		{:else}
+			<ResearchResourceState
+				state={loadState}
+				loadingClass="loading-panel"
+				linkAlign="start"
+				notices={{
+					unauthorized: {
+						title: 'Research access required',
+						body: 'The dataset catalog needs the authenticated private-lab gateway. It does not fall back to cached or invented counts.',
+						link: { href: '/ask', label: 'Back to Ask' }
+					},
+					error: {
+						title: 'Dataset catalog unavailable',
+						body: errorMessage || 'The catalog could not be read.',
+						link: null
+					}
+				}}
+			/>
 		{/if}
 	</div>
 </AppShell>
@@ -324,13 +308,6 @@
 		color: var(--muted-color) !important;
 		font-size: 0.72rem !important;
 		overflow-wrap: anywhere;
-	}
-
-	.text-link {
-		align-self: flex-start;
-		color: var(--teal);
-		font-weight: 700;
-		text-underline-offset: 2px;
 	}
 
 	@media (max-width: 960px) {

@@ -1,6 +1,13 @@
 <script lang="ts">
 	import type { ResearchCatalogEntry, ResearchCatalogOverlap } from '$lib/types';
 	import { formatCount } from '$lib/utils/format';
+	import {
+		formatRecordUnit,
+		getCatalogAvailabilityCopy,
+		getReviewAuthorityLabel,
+		getSortedCountEntries,
+		getSplitBarPercent
+	} from '$lib/utils/research-view-model';
 
 	type Props = {
 		entry: ResearchCatalogEntry;
@@ -14,48 +21,6 @@
 			(item) => item.left_catalog_id === entry.catalog_id || item.right_catalog_id === entry.catalog_id
 		) ?? null
 	);
-
-	function unitLabel(): string {
-		if (!entry.record_count || entry.record_count === 1) return entry.record_unit;
-		if (entry.record_unit === 'conversation') return 'conversations';
-		if (entry.record_unit === 'question') return 'questions';
-		if (entry.record_unit === 'case') return 'cases';
-		if (entry.record_unit === 'row') return 'rows';
-		return 'chunks';
-	}
-
-	function splitEntries(): Array<[string, number]> {
-		return Object.entries(entry.split_counts ?? {}).sort(([, a], [, b]) => b - a);
-	}
-
-	function confidenceEntries(): Array<[string, number]> {
-		return Object.entries(entry.label_confidence_counts ?? {}).sort(([, a], [, b]) => b - a);
-	}
-
-	function reviewEntries(): Array<[string, number]> {
-		return Object.entries(entry.raw_review_status_counts ?? {}).sort(([, a], [, b]) => b - a);
-	}
-
-	function splitWidth(value: number): number {
-		const counts = Object.values(entry.split_counts ?? {});
-		const max = counts.length ? Math.max(...counts) : 0;
-		return max > 0 ? Math.max(4, (value / max) * 100) : 0;
-	}
-
-	function availabilityCopy(): string {
-		switch (entry.availability) {
-			case 'available':
-				return 'Current source bytes read successfully.';
-			case 'inventory_reference':
-				return 'Live inventory is served by the existing document API; no second index client is opened.';
-			case 'missing':
-				return 'The known source file is absent. The catalog does not create it or substitute another artifact.';
-			case 'malformed':
-				return 'The known source exists but does not match its approved shape.';
-			case 'unsupported':
-				return 'The known source exceeds an approved bound or cannot be projected safely.';
-		}
-	}
 </script>
 
 <article class="dataset-detail" aria-labelledby="dataset-title">
@@ -68,7 +33,7 @@
 
 	<div class="state-row" class:unavailable={entry.availability !== 'available' && entry.availability !== 'inventory_reference'}>
 		<span class="state-badge">{entry.availability.replaceAll('_', ' ')}</span>
-		<span>{availabilityCopy()}</span>
+		<span>{getCatalogAvailabilityCopy(entry.availability)}</span>
 		{#if entry.availability_reason}
 			<span class="reason">Reason: {entry.availability_reason}</span>
 		{/if}
@@ -81,7 +46,7 @@
 			<div class="summary-grid">
 				<div>
 					<p class="figure">{formatCount(entry.record_count, 'N/A')}</p>
-					<p class="figure-label">{unitLabel()}</p>
+					<p class="figure-label">{formatRecordUnit(entry)}</p>
 				</div>
 				{#if entry.turn_count !== null}
 					<div>
@@ -100,15 +65,15 @@
 			</p>
 		</section>
 
-		{#if splitEntries().length > 0}
+		{#if getSortedCountEntries(entry.split_counts).length > 0}
 			<section aria-labelledby="splits-title">
 				<h2 id="splits-title">Declared splits</h2>
 				<ul class="split-list">
-					{#each splitEntries() as [split, value]}
+					{#each getSortedCountEntries(entry.split_counts) as [split, value]}
 						<li>
 							<span class="split-label">{split}</span>
 							<span class="split-bar" aria-hidden="true">
-								<span style={`width:${splitWidth(value)}%`}></span>
+								<span style={`width:${getSplitBarPercent(value, entry.split_counts)}%`}></span>
 							</span>
 							<span class="split-count">{formatCount(value, 'N/A')}</span>
 						</li>
@@ -120,9 +85,9 @@
 		<div class="metadata-grid">
 			<section aria-labelledby="confidence-title">
 				<h2 id="confidence-title">Label confidence</h2>
-				{#if confidenceEntries().length > 0}
+				{#if getSortedCountEntries(entry.label_confidence_counts).length > 0}
 					<dl>
-						{#each confidenceEntries() as [label, value]}
+						{#each getSortedCountEntries(entry.label_confidence_counts) as [label, value]}
 							<div>
 								<dt>{label}</dt>
 								<dd>{formatCount(value, 'N/A')}</dd>
@@ -137,9 +102,9 @@
 
 			<section aria-labelledby="review-title">
 				<h2 id="review-title">Review status</h2>
-				{#if reviewEntries().length > 0}
+				{#if getSortedCountEntries(entry.raw_review_status_counts).length > 0}
 					<dl>
-						{#each reviewEntries() as [status, value]}
+						{#each getSortedCountEntries(entry.raw_review_status_counts) as [status, value]}
 							<div>
 								<dt>{status}</dt>
 								<dd>{formatCount(value, 'N/A')}</dd>
@@ -158,9 +123,7 @@
 				<p class="note">
 					Review authority:
 					<strong>
-						{entry.review_authority === 'manifest_declared_not_authenticated'
-							? 'manifest-declared, not authenticated'
-							: 'not assessed'}
+						{getReviewAuthorityLabel(entry.review_authority)}
 					</strong>
 				</p>
 			</section>

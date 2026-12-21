@@ -3,9 +3,9 @@
 	import { page } from '$app/state';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import DatasetDetail from '$lib/components/DatasetDetail.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
+	import ResearchResourceState from '$lib/components/ResearchResourceState.svelte';
 	import {
 		getResearchDataset,
 		getResearchDatasetCases,
@@ -13,6 +13,7 @@
 		isUnauthorized
 	} from '$lib/utils/api';
 	import { createRequestSequence } from '$lib/utils/client-resource';
+	import { formatRawReviewStatus, parseCaseOrdinal } from '$lib/utils/research-view-model';
 	import type {
 		ResearchCatalogCase,
 		ResearchCatalogCasesResponse,
@@ -44,14 +45,6 @@
 		return page.params.datasetId ?? '';
 	}
 
-	function requestedCaseOrdinal(): number | null {
-		if (typeof window === 'undefined') return null;
-		const raw = new URLSearchParams(window.location.search).get('case');
-		if (raw === null || !/^\d+$/.test(raw)) return null;
-		const value = Number(raw);
-		return Number.isSafeInteger(value) && value >= 0 ? value : null;
-	}
-
 	function syncCaseUrl(index: number) {
 		if (typeof window === 'undefined') return;
 		const params = new URLSearchParams(window.location.search);
@@ -63,10 +56,6 @@
 		if (index < 0 || index >= cases.length) return;
 		selectedIndex = index;
 		syncCaseUrl(index);
-	}
-
-	function rawReviewStatus(value: string | null): string {
-		return value ?? 'absent in raw row';
 	}
 
 	async function loadOverlap() {
@@ -93,7 +82,8 @@
 			if (!caseSequence.isCurrent(token)) return;
 			cases = response.items;
 			caseTotal = response.total;
-			const requested = requestedCaseOrdinal();
+			const requested =
+				typeof window === 'undefined' ? null : parseCaseOrdinal(window.location.search);
 			selectedIndex = requested !== null && requested < cases.length ? requested : 0;
 			caseState = 'available';
 		} catch (error) {
@@ -164,29 +154,7 @@
 			<ResearchNav current="/research/datasets" />
 		</div>
 
-		{#if loadState === 'loading'}
-			<div aria-busy="true">
-				<LoadingSkeleton count={3} type="card" />
-			</div>
-		{:else if loadState === 'unauthorized'}
-			<EmptyState
-				title="Research access required"
-				body="The dataset catalog needs the authenticated private-lab gateway."
-			/>
-			<a class="text-link" href="/ask">Back to Ask</a>
-		{:else if loadState === 'missing'}
-			<EmptyState
-				title="Dataset not found"
-				body="This logical catalog ID is not in the fixed allowlist. No source path was requested or opened."
-			/>
-			<a class="text-link" href="/research/datasets">Back to the catalog</a>
-		{:else if loadState === 'error'}
-			<EmptyState
-				title="Dataset unavailable"
-				body={errorMessage || 'The catalog entry could not be read safely.'}
-			/>
-			<a class="text-link" href="/research/datasets">Back to the catalog</a>
-		{:else if loadState === 'available' && entry}
+		{#if loadState === 'available' && entry}
 			<DatasetDetail {entry} {overlap} />
 
 			{#if entry.case_projection === 'available'}
@@ -297,7 +265,7 @@
 									<li>Source family: {selectedCase.source_family ?? 'not recorded'}</li>
 									<li>Topic: {selectedCase.topic ?? 'not recorded'}</li>
 									<li>Label confidence: {selectedCase.label_confidence ?? 'not recorded'}</li>
-									<li>Raw review status: {rawReviewStatus(selectedCase.raw_review_status)}</li>
+									<li>Raw review status: {formatRawReviewStatus(selectedCase.raw_review_status)}</li>
 								</ul>
 								<p class="id-note">
 									Locator: revision {selectedCase.locator.revision_sha256.slice(0, 12)}… ·
@@ -340,6 +308,29 @@
 					<a href="/research/evaluations">Inspect archived coverage</a>
 				</div>
 			{/if}
+		{:else if loadState !== 'available'}
+			<ResearchResourceState
+				state={loadState}
+				loadingClass=""
+				linkAlign="stretch"
+				notices={{
+					unauthorized: {
+						title: 'Research access required',
+						body: 'The dataset catalog needs the authenticated private-lab gateway.',
+						link: { href: '/ask', label: 'Back to Ask' }
+					},
+					missing: {
+						title: 'Dataset not found',
+						body: 'This logical catalog ID is not in the fixed allowlist. No source path was requested or opened.',
+						link: { href: '/research/datasets', label: 'Back to the catalog' }
+					},
+					error: {
+						title: 'Dataset unavailable',
+						body: errorMessage || 'The catalog entry could not be read safely.',
+						link: { href: '/research/datasets', label: 'Back to the catalog' }
+					}
+				}}
+			/>
 		{/if}
 	</div>
 </AppShell>

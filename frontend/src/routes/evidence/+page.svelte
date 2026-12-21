@@ -3,7 +3,18 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
+	import ResearchResourceState from '$lib/components/ResearchResourceState.svelte';
 	import { getDocuments } from '$lib/utils/api';
+	import {
+		formatEvidenceKind,
+		getEvidenceDisplayName,
+		getEvidenceFacetCounts,
+		getEvidenceLocation,
+		getEvidencePageRange,
+		getEvidenceSourceFile,
+		parseEvidenceQuery,
+		serializeEvidenceQuery
+	} from '$lib/utils/evidence';
 	import { formatCount } from '$lib/utils/format';
 	import type { DocumentListItem, DocumentListResponse } from '$lib/types';
 
@@ -22,53 +33,26 @@
 	let indexIdentity = $state<string | null>(null);
 	let requestSequence = 0;
 
-	const globalEntries = $derived(
-		Object.entries(globalCounts ?? {}).sort((left, right) => right[1] - left[1])
+	const facets = $derived(getEvidenceFacetCounts(globalCounts, filterType, total));
+	const summaryRange = $derived(getEvidencePageRange(offset, items.length, total, 0));
+	const paginationRange = $derived(
+		getEvidencePageRange(offset, pageSize, total, offset + 1)
 	);
-	const globalAll = $derived.by(() => {
-		if (globalCounts) {
-			return Object.values(globalCounts).reduce((sum, value) => sum + value, 0);
-		}
-		return filterType ? null : total;
-	});
-	const rangeStart = $derived(total === 0 ? 0 : offset + 1);
-	const rangeEnd = $derived(Math.min(offset + items.length, total));
-
-	function sourceLabel(item: DocumentListItem): string {
-		return item.display_label || item.canonical_label || item.logical_name || item.source || 'Unknown source';
-	}
-
-	function sourceFile(item: DocumentListItem): string {
-		if (!item.source) return '';
-		const parts = item.source.split('/');
-		return parts[parts.length - 1] || item.source;
-	}
-
-	function displayPage(item: DocumentListItem): number | null {
-		// HTML/Markdown "page 1" is a convention, not a rendered print page.
-		return item.source_type === 'pdf' ? item.page : null;
-	}
-
-	function typeLabel(value: string): string {
-		return value.replaceAll('_', ' ');
-	}
 
 	function readUrlState() {
 		if (typeof window === 'undefined') return;
-		const params = new URLSearchParams(window.location.search);
-		const type = params.get('source_type')?.trim() ?? '';
-		const requestedOffset = Number(params.get('offset') ?? '0');
-		filterType = type;
-		offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 ? requestedOffset : 0;
+		const parsed = parseEvidenceQuery(window.location.search);
+		filterType = parsed.filterType;
+		offset = parsed.offset;
 	}
 
 	function pushUrl() {
 		if (typeof window === 'undefined') return;
-		const params = new URLSearchParams();
-		if (filterType) params.set('source_type', filterType);
-		if (offset > 0) params.set('offset', String(offset));
-		const query = params.toString();
-		window.history.pushState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+		window.history.pushState(
+			{},
+			'',
+			`${window.location.pathname}${serializeEvidenceQuery({ filterType, offset })}`
+		);
 	}
 
 	async function loadPage() {
@@ -149,16 +133,16 @@
 				<LoadingSkeleton count={1} type="row" />
 			{:else if globalCounts}
 				<button type="button" class="pill" class:active={!filterType} onclick={() => selectType('')}>
-					All ({formatCount(globalAll, 'unavailable')})
+					All ({formatCount(facets.all, 'unavailable')})
 				</button>
-				{#each globalEntries as [type, count]}
+				{#each facets.entries as [type, count]}
 					<button
 						type="button"
 						class="pill"
 						class:active={filterType === type}
 						onclick={() => selectType(type)}
 					>
-						{typeLabel(type)} ({formatCount(count, 'unavailable')})
+						{formatEvidenceKind(type, 'unknown')} ({formatCount(count, 'unavailable')})
 					</button>
 				{/each}
 			{:else}
@@ -181,7 +165,14 @@
 		{#if loading}
 			<LoadingSkeleton count={5} type="card" />
 		{:else if error}
-			<EmptyState title="Could not load evidence" body={error} />
+			<ResearchResourceState
+				state="error"
+				loadingClass=""
+				linkAlign="stretch"
+				notices={{
+					error: { title: 'Could not load evidence', body: error, link: null }
+				}}
+			/>
 		{:else if items.length === 0}
 			{#if filterType || offset > 0}
 				<EmptyState
@@ -199,18 +190,18 @@
 		{:else}
 			<div class="result-summary">
 				<p>
-					Showing {formatCount(rangeStart, 'unavailable')}–{formatCount(rangeEnd, 'unavailable')} of {formatCount(total, 'unavailable')}
+					Showing {formatCount(summaryRange.start, 'unavailable')}–{formatCount(summaryRange.end, 'unavailable')} of {formatCount(total, 'unavailable')}
 					{#if filterType}
-						filtered chunks ({typeLabel(filterType)})
+						filtered chunks ({formatEvidenceKind(filterType, 'unknown')})
 					{:else}
 						chunks
 					{/if}
-					{#if globalAll !== null && filterType}
-						· All index {formatCount(globalAll, 'unavailable')}
+					{#if facets.all !== null && filterType}
+						· All index {formatCount(facets.all, 'unavailable')}
 					{/if}
 				</p>
 				{#if filteredCounts && Object.keys(filteredCounts).length > 0 && filterType}
-					<p class="filtered-note">Filtered counts: {typeLabel(filterType)} ({formatCount(total, 'unavailable')})</p>
+					<p class="filtered-note">Filtered counts: {formatEvidenceKind(filterType, 'unknown')} ({formatCount(total, 'unavailable')})</p>
 				{/if}
 			</div>
 
@@ -229,23 +220,29 @@
 					</thead>
 					<tbody>
 						{#each items as item, rowIndex (item.id)}
+							{@const sourceName = getEvidenceDisplayName(item, {
+								fields: ['display_label', 'canonical_label', 'logical_name', 'source'],
+								match: 'truthy',
+								fallback: 'Unknown source'
+							})}
+							{@const location = getEvidenceLocation(item, '')}
 							<tr>
 								<td data-label="Source">
-									<span class="source-title">{sourceLabel(item)}</span>
-									<span class="source-file" title={item.source}>{sourceFile(item)}</span>
+									<span class="source-title">{sourceName}</span>
+									<span class="source-file" title={item.source}>{getEvidenceSourceFile(item)}</span>
 								</td>
 								<td data-label="Location">
-									{displayPage(item) !== null ? `PDF page ${displayPage(item)}` : 'Not provided'}
+									{location || 'Not provided'}
 								</td>
-								<td data-label="Type"><span class="type-badge">{typeLabel(item.source_type || 'unknown')}</span></td>
-								<td data-label="Class">{typeLabel(item.source_class || 'unknown')}</td>
+								<td data-label="Type"><span class="type-badge">{formatEvidenceKind(item.source_type || 'unknown', 'unknown')}</span></td>
+								<td data-label="Class">{formatEvidenceKind(item.source_class || 'unknown', 'unknown')}</td>
 								<td data-label="Length" class="num">{item.content_length.toLocaleString()}</td>
 								<td data-label="Excerpt" class="preview-col">{item.content_preview}</td>
 								<td>
 									<a
 										class="inspect-link"
 										href={`/evidence/${encodeURIComponent(item.id)}`}
-										aria-label={`Inspect ${sourceLabel(item)}${displayPage(item) !== null ? `, PDF page ${displayPage(item)}` : ''}, result ${offset + rowIndex + 1}`}
+										aria-label={`Inspect ${sourceName}${location ? `, ${location}` : ''}, result ${offset + rowIndex + 1}`}
 									>
 										Inspect
 									</a>
@@ -261,7 +258,7 @@
 					Previous
 				</button>
 				<span>
-					{formatCount(offset + 1, 'unavailable')}–{formatCount(Math.min(offset + pageSize, total), 'unavailable')} of {formatCount(total, 'unavailable')}
+					{formatCount(paginationRange.start, 'unavailable')}–{formatCount(paginationRange.end, 'unavailable')} of {formatCount(total, 'unavailable')}
 				</span>
 				<button
 					type="button"

@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import MeasurementCoverage from '$lib/components/MeasurementCoverage.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
+	import ResearchResourceState from '$lib/components/ResearchResourceState.svelte';
 	import { getExperiments, getExperimentResults, isUnauthorized } from '$lib/utils/api';
 	import { formatPercent } from '$lib/utils/eval';
 	import { formatCount, formatReportDate } from '$lib/utils/format';
@@ -14,7 +13,11 @@
 		requestedReportFromUrl
 	} from '$lib/utils/report-selection';
 	import { normalizeLegacyArchive } from '$lib/utils/research';
-	import type { ReportLoadState, ReportMessages } from '$lib/utils/report-selection';
+	import type {
+		ReportLoadState,
+		ReportMessages,
+		ReportNotice
+	} from '$lib/utils/report-selection';
 	import type {
 		ExperimentListResponse,
 		ExperimentReport,
@@ -25,7 +28,7 @@
 	const preferredReportId = 'medical_semantic_chunking_exp';
 
 	let loadState = $state<ReportLoadState>('loading');
-	let errorMessage = $state('');
+	let notice = $state<ReportNotice | null>(null);
 	let list = $state<ExperimentListResponse | null>(null);
 	let selectedReportId = $state('');
 	let report = $state<ExperimentReport | null>(null);
@@ -115,7 +118,7 @@
 		messages: reportMessages,
 		onState: (state) => {
 			loadState = state.loadState;
-			errorMessage = state.errorMessage;
+			notice = state.notice;
 			selectedReportId = state.selectedReportId;
 			list = state.list as ExperimentListResponse | null;
 			report = state.report as ExperimentReport | null;
@@ -172,37 +175,7 @@
 			</div>
 		{/if}
 
-		{#if loadState === 'loading'}
-			<div class="loading-panel" aria-busy="true">
-				<LoadingSkeleton count={3} type="card" />
-			</div>
-		{:else if loadState === 'unauthorized'}
-			<EmptyState
-				title="Research access required"
-				body="This private-lab view needs the authenticated gateway. It does not fall back to a latest run."
-			/>
-			<a class="text-link" href="/ask">Back to Ask</a>
-		{:else if loadState === 'missing'}
-			<EmptyState
-				title="Requested archived report unavailable"
-				body={selectedReportId
-					? `${selectedReportId} is not an available report in this archive. No latest report was substituted.`
-					: 'No supported archived report is available in this installation.'}
-			/>
-			<a class="text-link" href="/eval">Open legacy evaluation diagnostics</a>
-		{:else if loadState === 'unsupported'}
-			<EmptyState
-				title="Unsupported archive schema"
-				body="This report does not match the reviewed legacy shape. Its raw diagnostics remain available on the legacy evaluation page."
-			/>
-			<a class="text-link" href="/eval">Inspect raw diagnostics</a>
-		{:else if loadState === 'error'}
-			<EmptyState
-				title="Archived evaluation unavailable"
-				body={errorMessage || 'The report could not be read safely.'}
-			/>
-			<a class="text-link" href="/eval">Open legacy evaluation diagnostics</a>
-		{:else if loadState === 'available' && archive && baseline}
+		{#if loadState === 'available' && archive && baseline}
 			<section class="report-summary" aria-labelledby="report-title">
 				<div>
 					<p class="eyebrow">Degraded measurement</p>
@@ -338,6 +311,13 @@
 					verified, and metric names are not evidence of clinical suitability.
 				</p>
 			</section>
+		{:else if loadState !== 'available'}
+			<ResearchResourceState
+				state={loadState}
+				notice={notice}
+				loadingClass="loading-panel"
+				linkAlign="start"
+			/>
 		{/if}
 	</div>
 </AppShell>
@@ -629,13 +609,6 @@
 		margin: 1rem 0 0;
 		color: var(--muted-color);
 		font-size: 0.76rem;
-	}
-
-	.text-link {
-		align-self: flex-start;
-		color: var(--teal);
-		font-weight: 700;
-		text-underline-offset: 2px;
 	}
 
 	@media (max-width: 900px) {
