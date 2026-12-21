@@ -1,0 +1,1000 @@
+{
+  "scenarios": {
+    "evaluation_ablation": {
+      "json": {
+        "ablation_runs": [
+          {
+            "hit_rate_at_k": 0.8,
+            "is_baseline": true,
+            "latency_p50_ms": 120,
+            "mrr": 0.7,
+            "ndcg_at_k": 0.6,
+            "strategy": "rrf_hybrid"
+          },
+          {
+            "hit_rate_at_k": 0.75,
+            "is_baseline": false,
+            "latency_p50_ms": 90,
+            "mrr": 0.65,
+            "ndcg_at_k": 0.55,
+            "strategy": "semantic_only"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "evaluation_ablation_full": {
+      "json": {
+        "baseline_variant": "baseline",
+        "dimensions": {
+          "chunk_size": [],
+          "chunking_strategy": [
+            {
+              "chunks_attempted": 10,
+              "chunks_duplicate": 2,
+              "chunks_inserted": 8,
+              "delta_ndcg": -0.1,
+              "hit_rate_at_k": 0.8,
+              "latency_p50_ms": 12,
+              "mrr": 0.5,
+              "ndcg_at_k": 0.4,
+              "precision_at_k": 0.7,
+              "recall_at_k": 0.6,
+              "run_dir": "20260407T000000Z_chunk_semantic",
+              "variant": "chunk_semantic"
+            }
+          ],
+          "combined": [],
+          "html_extraction": [],
+          "pdf_extraction": [
+            {
+              "chunks_attempted": 10,
+              "chunks_duplicate": 2,
+              "chunks_inserted": 8,
+              "delta_ndcg": 0.1,
+              "hit_rate_at_k": 0.8,
+              "latency_p50_ms": 12,
+              "mrr": 0.5,
+              "ndcg_at_k": 0.6,
+              "precision_at_k": 0.7,
+              "recall_at_k": 0.6,
+              "run_dir": "20260405T000000Z_pdf_pymupdf",
+              "variant": "pdf_pymupdf"
+            },
+            {
+              "chunks_attempted": 10,
+              "chunks_duplicate": 2,
+              "chunks_inserted": 8,
+              "delta_ndcg": 0.0,
+              "hit_rate_at_k": 0.8,
+              "latency_p50_ms": 12,
+              "mrr": 0.5,
+              "ndcg_at_k": 0.5,
+              "precision_at_k": 0.7,
+              "recall_at_k": 0.6,
+              "run_dir": "20260404T000000Z_baseline",
+              "variant": "baseline"
+            }
+          ],
+          "retrieval": [
+            {
+              "chunks_attempted": 10,
+              "chunks_duplicate": 2,
+              "chunks_inserted": 8,
+              "delta_ndcg": 0.2,
+              "hit_rate_at_k": 0.8,
+              "latency_p50_ms": 12,
+              "mrr": 0.5,
+              "ndcg_at_k": 0.7,
+              "precision_at_k": 0.7,
+              "recall_at_k": 0.6,
+              "run_dir": "20260406T000000Z_retrieval_semantic_only",
+              "variant": "retrieval_semantic_only"
+            }
+          ]
+        },
+        "findings": [
+          {
+            "detail": "Single-method retrieval drops 8-9% NDCG. Hybrid RRF (semantic + BM25) is essential.",
+            "impact": "high",
+            "title": "Hybrid RRF retrieval is critical"
+          },
+          {
+            "detail": "PyMuPDF adds +0.4%, Chonkie Semantic adds +0.7%. Together with hybrid RRF: NDCG=0.9976.",
+            "impact": "high",
+            "title": "PyMuPDF + Chonkie Semantic is the winning combo"
+          },
+          {
+            "detail": "All HTML strategies fall back to BeautifulSoup for this corpus. Keep trafilatura_bs (fastest).",
+            "impact": "low",
+            "title": "HTML extraction doesn't matter"
+          },
+          {
+            "detail": "Too much context per chunk reduces precision by 0.7%. Sweet spot: 384-512 tokens.",
+            "impact": "medium",
+            "title": "Chunk size 1024 hurts"
+          },
+          {
+            "detail": "Identical to PyMuPDF alone — no tables in the current corpus benefit from Camelot extraction.",
+            "impact": "low",
+            "title": "Camelot tables add no value"
+          },
+          {
+            "detail": "λ=0.9 (aggressive diversification) performs identically to baseline λ=0.75.",
+            "impact": "low",
+            "title": "MMR tuning provides no gain"
+          }
+        ],
+        "optimal_variant": "retrieval_semantic_only",
+        "runs": [
+          {
+            "chunks_attempted": 10,
+            "chunks_duplicate": 2,
+            "chunks_inserted": 8,
+            "delta_ndcg": 0.2,
+            "hit_rate_at_k": 0.8,
+            "latency_p50_ms": 12,
+            "mrr": 0.5,
+            "ndcg_at_k": 0.7,
+            "precision_at_k": 0.7,
+            "recall_at_k": 0.6,
+            "run_dir": "20260406T000000Z_retrieval_semantic_only",
+            "variant": "retrieval_semantic_only"
+          },
+          {
+            "chunks_attempted": 10,
+            "chunks_duplicate": 2,
+            "chunks_inserted": 8,
+            "delta_ndcg": 0.1,
+            "hit_rate_at_k": 0.8,
+            "latency_p50_ms": 12,
+            "mrr": 0.5,
+            "ndcg_at_k": 0.6,
+            "precision_at_k": 0.7,
+            "recall_at_k": 0.6,
+            "run_dir": "20260405T000000Z_pdf_pymupdf",
+            "variant": "pdf_pymupdf"
+          },
+          {
+            "chunks_attempted": 10,
+            "chunks_duplicate": 2,
+            "chunks_inserted": 8,
+            "delta_ndcg": 0.0,
+            "hit_rate_at_k": 0.8,
+            "latency_p50_ms": 12,
+            "mrr": 0.5,
+            "ndcg_at_k": 0.5,
+            "precision_at_k": 0.7,
+            "recall_at_k": 0.6,
+            "run_dir": "20260404T000000Z_baseline",
+            "variant": "baseline"
+          },
+          {
+            "chunks_attempted": 10,
+            "chunks_duplicate": 2,
+            "chunks_inserted": 8,
+            "delta_ndcg": -0.1,
+            "hit_rate_at_k": 0.8,
+            "latency_p50_ms": 12,
+            "mrr": 0.5,
+            "ndcg_at_k": 0.4,
+            "precision_at_k": 0.7,
+            "recall_at_k": 0.6,
+            "run_dir": "20260407T000000Z_chunk_semantic",
+            "variant": "chunk_semantic"
+          }
+        ],
+        "total_variants": 4
+      },
+      "status": 200
+    },
+    "evaluation_answer_quality_explicit": {
+      "json": {
+        "results": [
+          {
+            "answer": "old answer",
+            "metrics": {},
+            "query": "old?",
+            "query_id": "old-1"
+          }
+        ],
+        "run_dir": "20260101T000000Z_older"
+      },
+      "status": 200
+    },
+    "evaluation_answer_quality_invalid": {
+      "json": {
+        "detail": "Invalid run directory identifier",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "evaluation_answer_quality_latest": {
+      "json": {
+        "results": [
+          {
+            "answer": "alpha answer",
+            "metrics": {
+              "Relevancy": {
+                "reason": "good",
+                "score": 0.9
+              }
+            },
+            "query": "alpha?",
+            "query_id": "q1"
+          },
+          {
+            "answer": "beta answer",
+            "metrics": {},
+            "query": "beta?",
+            "query_id": "q2"
+          }
+        ],
+        "run_dir": "20260102T000000Z_latest"
+      },
+      "status": 200
+    },
+    "evaluation_answer_quality_missing": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_answer_quality_no_results": {
+      "json": {
+        "detail": "Answer quality results not found for this run",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_history": {
+      "json": {
+        "runs": [
+          {
+            "artifact_compatibility": "versioned",
+            "comparable": false,
+            "dedup": {
+              "reused_existing_run": false
+            },
+            "duration_s": 12.5,
+            "experiment_name": "latest experiment",
+            "failed_thresholds_count": 1,
+            "index_config_hash": "idx-latest",
+            "l6_answer_quality_metrics": {
+              "answer_relevancy": {
+                "count": 2,
+                "mean": 0.81
+              },
+              "status": "ok"
+            },
+            "retrieval_metrics": {
+              "hit_rate_at_k": 0.8,
+              "hyde_enabled": true,
+              "hyde_hit_rate": 0.75,
+              "hyde_mrr": null,
+              "hyde_queries_count": 1,
+              "hyde_source_hit_rate": null,
+              "latency_p50_ms": 120,
+              "latency_p95_ms": 240,
+              "mrr": 0.7,
+              "ndcg_at_k": 0.6,
+              "precision_at_k": 0.5,
+              "query_count": 2,
+              "recall_at_k": 0.4
+            },
+            "run_dir": "20260102T000000Z_latest",
+            "source": "local",
+            "status": "warning",
+            "timestamp": "20260102T000000Z",
+            "tracking": {
+              "wandb": {
+                "run_id": "w-latest",
+                "run_url": "https://wandb.example/run/latest"
+              }
+            },
+            "variant_name": "baseline-variant",
+            "wandb_run_id": "w-latest",
+            "wandb_url": "https://wandb.example/run/latest"
+          },
+          {
+            "artifact_compatibility": "legacy",
+            "comparable": false,
+            "dedup": {
+              "reused_existing_run": true
+            },
+            "duration_s": 8.0,
+            "experiment_name": "older experiment",
+            "failed_thresholds_count": 2,
+            "index_config_hash": "idx-older",
+            "l6_answer_quality_metrics": {},
+            "retrieval_metrics": {
+              "hit_rate_at_k": 0.5,
+              "hyde_enabled": null,
+              "hyde_hit_rate": null,
+              "hyde_mrr": null,
+              "hyde_queries_count": null,
+              "hyde_source_hit_rate": null,
+              "latency_p50_ms": 100,
+              "latency_p95_ms": 200,
+              "mrr": 0.4,
+              "ndcg_at_k": 0.3,
+              "precision_at_k": null,
+              "query_count": 1,
+              "recall_at_k": null
+            },
+            "run_dir": "20260101T000000Z_older",
+            "source": "local",
+            "status": "failed",
+            "timestamp": "20260101T000000Z",
+            "tracking": {
+              "wandb": {
+                "run_id": "w-older",
+                "run_url": "https://wandb.example/run/older"
+              }
+            },
+            "variant_name": null,
+            "wandb_run_id": "w-older",
+            "wandb_url": "https://wandb.example/run/older"
+          },
+          {
+            "artifact_compatibility": "legacy",
+            "comparable": false,
+            "dedup": {},
+            "duration_s": null,
+            "experiment_name": null,
+            "failed_thresholds_count": null,
+            "index_config_hash": null,
+            "l6_answer_quality_metrics": {},
+            "retrieval_metrics": {
+              "hit_rate_at_k": null,
+              "hyde_enabled": null,
+              "hyde_hit_rate": null,
+              "hyde_mrr": null,
+              "hyde_queries_count": null,
+              "hyde_source_hit_rate": null,
+              "latency_p50_ms": null,
+              "latency_p95_ms": null,
+              "mrr": null,
+              "ndcg_at_k": null,
+              "precision_at_k": null,
+              "query_count": null,
+              "recall_at_k": null
+            },
+            "run_dir": "20251231T000000Z_manifest_only",
+            "source": "local",
+            "status": null,
+            "timestamp": "20251231T000000Z",
+            "tracking": {},
+            "variant_name": null,
+            "wandb_run_id": null,
+            "wandb_url": null
+          }
+        ],
+        "sources": {
+          "mode": "local"
+        },
+        "summary": {
+          "avg_duration": null,
+          "avg_hit_rate": null,
+          "avg_latency_p50": null,
+          "avg_mrr": null,
+          "sources": {
+            "local": 3
+          },
+          "total_runs": 3
+        }
+      },
+      "status": 200
+    },
+    "evaluation_l6_records_explicit": {
+      "json": {
+        "malformed_count": 0,
+        "records": [
+          {
+            "answer": "old answer",
+            "metrics": {},
+            "query": "old?",
+            "query_id": "old-1"
+          }
+        ],
+        "run_dir": "20260101T000000Z_older",
+        "total_count": 1
+      },
+      "status": 200
+    },
+    "evaluation_l6_records_invalid_run": {
+      "json": {
+        "detail": "Invalid run directory identifier",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "evaluation_l6_records_latest": {
+      "json": {
+        "malformed_count": 1,
+        "records": [
+          {
+            "answer": "alpha answer",
+            "metrics": {
+              "Relevancy": {
+                "reason": "good",
+                "score": 0.9
+              }
+            },
+            "query": "alpha?",
+            "query_id": "q1"
+          },
+          {
+            "answer": "beta answer",
+            "metrics": {},
+            "query": "beta?",
+            "query_id": "q2"
+          }
+        ],
+        "run_dir": "20260102T000000Z_latest",
+        "total_count": 3
+      },
+      "status": 200
+    },
+    "evaluation_l6_records_limit": {
+      "json": {
+        "malformed_count": 1,
+        "records": [
+          {
+            "answer": "alpha answer",
+            "metrics": {
+              "Relevancy": {
+                "reason": "good",
+                "score": 0.9
+              }
+            },
+            "query": "alpha?",
+            "query_id": "q1"
+          }
+        ],
+        "run_dir": "20260102T000000Z_latest",
+        "total_count": 3
+      },
+      "status": 200
+    },
+    "evaluation_l6_records_missing_run": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_latest": {
+      "json": {
+        "artifact_compatibility": "versioned",
+        "comparable": false,
+        "experiment_config": {
+          "ingestion": {
+            "pdf_extractor_strategy": "pymupdf"
+          },
+          "metadata": {
+            "description": "deterministic",
+            "name": "latest experiment"
+          },
+          "retrieval": {
+            "search_mode": "rrf_hybrid"
+          }
+        },
+        "failed_thresholds": [
+          {
+            "message": "below target",
+            "metric": "hit_rate_at_k",
+            "severity": "warning",
+            "threshold_op": ">=",
+            "threshold_value": 0.85,
+            "value": 0.8
+          }
+        ],
+        "manifest": {
+          "artifact_contract_version": 1,
+          "config": {
+            "experiment_config": {
+              "ingestion": {
+                "pdf_extractor_strategy": "pymupdf"
+              },
+              "metadata": {
+                "description": "deterministic",
+                "name": "latest experiment"
+              },
+              "retrieval": {
+                "search_mode": "rrf_hybrid"
+              },
+              "variant_name": "baseline-variant"
+            }
+          },
+          "experiment": {
+            "index_config_hash": "idx-latest",
+            "variant": "baseline"
+          }
+        },
+        "retrieval_metrics": {
+          "hit_rate_at_k": 0.8,
+          "hyde_enabled": true,
+          "hyde_hit_rate": 0.75,
+          "hyde_queries_count": 1,
+          "latency_p50_ms": 120,
+          "latency_p95_ms": 240,
+          "mrr": 0.7,
+          "ndcg_at_k": 0.6,
+          "precision_at_k": 0.5,
+          "query_count": 2,
+          "recall_at_k": 0.4
+        },
+        "run_dir": "20260102T000000Z_latest",
+        "step_metrics": {
+          "l2": {
+            "records": [],
+            "timing_ms": 5
+          },
+          "l3": {
+            "records": [
+              {
+                "chunk_count": 2,
+                "id": "latest-r1"
+              },
+              {
+                "chunk_count": 3,
+                "id": "latest-r2"
+              }
+            ],
+            "timing_ms": 12
+          },
+          "l5": {
+            "records": [
+              {
+                "id": "latest-r3"
+              }
+            ],
+            "timing_ms": 7
+          }
+        },
+        "summary": {
+          "dedup": {
+            "reused_existing_run": false
+          },
+          "duration_s": 12.5,
+          "failed_thresholds": [
+            {
+              "message": "below target",
+              "metric": "hit_rate_at_k",
+              "severity": "warning",
+              "threshold_op": ">=",
+              "threshold_value": 0.85,
+              "value": 0.8
+            }
+          ],
+          "failed_thresholds_count": 1,
+          "l6_answer_quality_metrics": {
+            "answer_relevancy": {
+              "count": 2,
+              "mean": 0.81
+            },
+            "status": "ok"
+          },
+          "status": "warning",
+          "tracking": {
+            "wandb": {
+              "run_id": "w-latest",
+              "run_url": "https://wandb.example/run/latest"
+            }
+          }
+        }
+      },
+      "status": 200
+    },
+    "evaluation_run_explicit_older": {
+      "json": {
+        "artifact_compatibility": "legacy",
+        "comparable": false,
+        "experiment_config": {
+          "ingestion": null,
+          "metadata": {
+            "name": "older experiment"
+          },
+          "retrieval": null
+        },
+        "failed_thresholds": [],
+        "manifest": {
+          "config": {
+            "experiment_config": {
+              "metadata": {
+                "name": "older experiment"
+              }
+            }
+          },
+          "experiment": {
+            "index_config_hash": "idx-older"
+          }
+        },
+        "retrieval_metrics": {
+          "hit_rate_at_k": 0.5,
+          "latency_p50_ms": 100,
+          "latency_p95_ms": 200,
+          "mrr": 0.4,
+          "ndcg_at_k": 0.3,
+          "query_count": 1
+        },
+        "run_dir": "20260101T000000Z_older",
+        "step_metrics": {
+          "l3": {
+            "records": [
+              {
+                "chunk_count": 1,
+                "id": "older-r1"
+              }
+            ],
+            "timing_ms": 20
+          }
+        },
+        "summary": {
+          "dedup": {
+            "reused_existing_run": true
+          },
+          "duration_s": 8.0,
+          "failed_thresholds_count": 2,
+          "status": "failed",
+          "tracking": {
+            "wandb": {
+              "run_id": "w-older",
+              "run_url": "https://wandb.example/run/older"
+            }
+          }
+        }
+      },
+      "status": 200
+    },
+    "evaluation_run_invalid": {
+      "json": {
+        "detail": "Invalid run directory identifier",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "evaluation_run_latest": {
+      "json": {
+        "artifact_compatibility": "versioned",
+        "comparable": false,
+        "experiment_config": {
+          "ingestion": {
+            "pdf_extractor_strategy": "pymupdf"
+          },
+          "metadata": {
+            "description": "deterministic",
+            "name": "latest experiment"
+          },
+          "retrieval": {
+            "search_mode": "rrf_hybrid"
+          }
+        },
+        "failed_thresholds": [
+          {
+            "message": "below target",
+            "metric": "hit_rate_at_k",
+            "severity": "warning",
+            "threshold_op": ">=",
+            "threshold_value": 0.85,
+            "value": 0.8
+          }
+        ],
+        "manifest": {
+          "artifact_contract_version": 1,
+          "config": {
+            "experiment_config": {
+              "ingestion": {
+                "pdf_extractor_strategy": "pymupdf"
+              },
+              "metadata": {
+                "description": "deterministic",
+                "name": "latest experiment"
+              },
+              "retrieval": {
+                "search_mode": "rrf_hybrid"
+              },
+              "variant_name": "baseline-variant"
+            }
+          },
+          "experiment": {
+            "index_config_hash": "idx-latest",
+            "variant": "baseline"
+          }
+        },
+        "retrieval_metrics": {
+          "hit_rate_at_k": 0.8,
+          "hyde_enabled": true,
+          "hyde_hit_rate": 0.75,
+          "hyde_queries_count": 1,
+          "latency_p50_ms": 120,
+          "latency_p95_ms": 240,
+          "mrr": 0.7,
+          "ndcg_at_k": 0.6,
+          "precision_at_k": 0.5,
+          "query_count": 2,
+          "recall_at_k": 0.4
+        },
+        "run_dir": "20260102T000000Z_latest",
+        "step_metrics": {
+          "l2": {
+            "records": [],
+            "timing_ms": 5
+          },
+          "l3": {
+            "records": [
+              {
+                "chunk_count": 2,
+                "id": "latest-r1"
+              },
+              {
+                "chunk_count": 3,
+                "id": "latest-r2"
+              }
+            ],
+            "timing_ms": 12
+          },
+          "l5": {
+            "records": [
+              {
+                "id": "latest-r3"
+              }
+            ],
+            "timing_ms": 7
+          }
+        },
+        "summary": {
+          "dedup": {
+            "reused_existing_run": false
+          },
+          "duration_s": 12.5,
+          "failed_thresholds": [
+            {
+              "message": "below target",
+              "metric": "hit_rate_at_k",
+              "severity": "warning",
+              "threshold_op": ">=",
+              "threshold_value": 0.85,
+              "value": 0.8
+            }
+          ],
+          "failed_thresholds_count": 1,
+          "l6_answer_quality_metrics": {
+            "answer_relevancy": {
+              "count": 2,
+              "mean": 0.81
+            },
+            "status": "ok"
+          },
+          "status": "warning",
+          "tracking": {
+            "wandb": {
+              "run_id": "w-latest",
+              "run_url": "https://wandb.example/run/latest"
+            }
+          }
+        }
+      },
+      "status": 200
+    },
+    "evaluation_run_missing": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_runs": {
+      "json": [
+        {
+          "dedup": {
+            "reused_existing_run": false
+          },
+          "duration_s": 12.5,
+          "failed_thresholds_count": 1,
+          "run_dir": "20260102T000000Z_latest",
+          "source": "local",
+          "status": "warning",
+          "tracking": {
+            "wandb": {
+              "run_id": "w-latest",
+              "run_url": "https://wandb.example/run/latest"
+            }
+          }
+        },
+        {
+          "dedup": {
+            "reused_existing_run": true
+          },
+          "duration_s": 8.0,
+          "failed_thresholds_count": 2,
+          "run_dir": "20260101T000000Z_older",
+          "source": "local",
+          "status": "failed",
+          "tracking": {
+            "wandb": {
+              "run_id": "w-older",
+              "run_url": "https://wandb.example/run/older"
+            }
+          }
+        }
+      ],
+      "status": 200
+    },
+    "evaluation_step_metrics_explicit": {
+      "json": {
+        "records": [
+          {
+            "chunk_count": 1,
+            "id": "older-r1"
+          }
+        ],
+        "run_dir": "20260101T000000Z_older",
+        "timing_ms": 20
+      },
+      "status": 200
+    },
+    "evaluation_step_metrics_invalid_run": {
+      "json": {
+        "detail": "Invalid run directory identifier",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "evaluation_step_metrics_invalid_stage": {
+      "json": {
+        "detail": "Invalid stage. Must be one of: ['l0', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6']",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "evaluation_step_metrics_latest": {
+      "json": {
+        "records": [
+          {
+            "chunk_count": 2,
+            "id": "latest-r1"
+          },
+          {
+            "chunk_count": 3,
+            "id": "latest-r2"
+          }
+        ],
+        "run_dir": "20260102T000000Z_latest",
+        "timing_ms": 12
+      },
+      "status": 200
+    },
+    "evaluation_step_metrics_missing_run": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_step_metrics_missing_stage": {
+      "json": {
+        "detail": "Stage not found in metrics",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_step_records_explicit": {
+      "json": {
+        "records": [
+          {
+            "chunk_count": 1,
+            "id": "older-r1"
+          }
+        ],
+        "run_dir": "20260101T000000Z_older",
+        "stage": "l3",
+        "total_count": 1
+      },
+      "status": 200
+    },
+    "evaluation_step_records_invalid_run": {
+      "json": {
+        "detail": "Invalid run directory identifier",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "evaluation_step_records_latest": {
+      "json": {
+        "records": [
+          {
+            "chunk_count": 2,
+            "id": "latest-r1"
+          },
+          {
+            "chunk_count": 3,
+            "id": "latest-r2"
+          }
+        ],
+        "run_dir": "20260102T000000Z_latest",
+        "stage": "l3",
+        "total_count": 2
+      },
+      "status": 200
+    },
+    "evaluation_step_records_limit": {
+      "json": {
+        "records": [
+          {
+            "chunk_count": 2,
+            "id": "latest-r1"
+          }
+        ],
+        "run_dir": "20260102T000000Z_latest",
+        "stage": "l3",
+        "total_count": 2
+      },
+      "status": 200
+    },
+    "evaluation_step_records_missing_run": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    }
+  },
+  "volatile_fields": [
+    "request_id"
+  ]
+}

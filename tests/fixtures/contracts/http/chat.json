@@ -1,0 +1,26 @@
+{
+  "scenarios": {
+    "chat_terminal_event": {
+      "json": {
+        "content": "",
+        "done": true,
+        "error": null,
+        "error_code": null,
+        "pipeline": null,
+        "request_id": "<volatile>",
+        "sources": [
+          {
+            "label": "Source A",
+            "page": 1,
+            "source": "example.org",
+            "url": "https://example.org/doc"
+          }
+        ]
+      },
+      "status": 200
+    }
+  },
+  "volatile_fields": [
+    "request_id"
+  ]
+}

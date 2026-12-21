@@ -1,0 +1,509 @@
+{
+  "scenarios": {
+    "experiments_config_invalid_name": {
+      "json": {
+        "detail": "Invalid experiment name. Only alphanumeric characters, dots, underscores, and hyphens are allowed.",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "experiments_config_malformed": {
+      "json": {
+        "detail": "Internal server error",
+        "error": {
+          "code": "internal_server_error",
+          "request_id": "<volatile>",
+          "status_code": 500
+        }
+      },
+      "status": 500
+    },
+    "experiments_config_missing": {
+      "json": {
+        "detail": "Experiment config not found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "experiments_config_oversized": {
+      "json": {
+        "detail": "Experiment config not found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "experiments_config_present": {
+      "json": {
+        "dataset": {
+          "enable_llm_generation": true,
+          "max_synthetic_questions": 40,
+          "min_label_confidence": "low",
+          "path": null,
+          "sample_docs_per_source_type": 10,
+          "seed": 42,
+          "split": null
+        },
+        "embedding_index": {
+          "boost_weight": 0.2,
+          "collection_name": "medical_docs",
+          "collection_name_suffix": null,
+          "embedding_batch_size": 10,
+          "embedding_model": "text-embedding-v4",
+          "keyword_weight": 0.2,
+          "materialize_html": true,
+          "rebuild_policy": "if_missing_or_stale",
+          "semantic_weight": 0.6
+        },
+        "evaluation": {
+          "artifact_dir": "data/evals",
+          "disable_llm_judging": false,
+          "diversity_sweep": {},
+          "export_failed_generations": false,
+          "fail_on_thresholds": false,
+          "include_answer_eval": null,
+          "index_snapshot_path": null,
+          "primary_metric": "ndcg_at_k",
+          "review_manifest_path": null,
+          "run_diversity_sweep": false,
+          "run_retrieval_ablations": false,
+          "thresholds_file": null
+        },
+        "experiment_config_hash": "d67445815a0af09bdbeab0927f4e88ccb5e9487e8a324ec7b662230764dd38ba",
+        "experiment_file": "experiments/valid_exp.yaml",
+        "generation_implementation": "existing",
+        "harness": "deterministic_rag",
+        "index_config_hash": "f85158d5c94db8a84cf2f60f740359a17ba74d450d13f6725878141350f2e077",
+        "ingestion": {
+          "html_extractor_mode": "auto",
+          "html_extractor_strategy": "trafilatura_bs",
+          "index_only_classified_pages": true,
+          "page_classification_enabled": true,
+          "pdf_extractor_strategy": "pypdf_pdfplumber",
+          "pdf_table_extractor": "heuristic",
+          "source_chunk_configs": {
+            "default": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 100,
+              "strategy": "custom_recursive"
+            },
+            "html": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 80,
+              "strategy": "custom_recursive"
+            },
+            "markdown": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 80,
+              "strategy": "custom_recursive"
+            },
+            "pdf": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 100,
+              "strategy": "custom_recursive"
+            }
+          },
+          "structured_chunking_enabled": true
+        },
+        "metadata": {
+          "description": "Deterministic config",
+          "hypothesis": "",
+          "name": "Valid Experiment",
+          "owner": "",
+          "tags": []
+        },
+        "retrieval": {
+          "enable_diversification": true,
+          "max_chunks_per_source": 3,
+          "max_chunks_per_source_page": 2,
+          "mmr_lambda": 0.75,
+          "overfetch_multiplier": 4,
+          "search_mode": "rrf_hybrid",
+          "top_k": 5
+        },
+        "schema_version": 1,
+        "tracking": {
+          "wandb": {
+            "enabled": false,
+            "entity": null,
+            "group": null,
+            "job_type": "pipeline_eval",
+            "log_artifacts": false,
+            "metrics_verbosity": "standard",
+            "mode": "online",
+            "notes": null,
+            "project": null,
+            "tags": []
+          }
+        },
+        "variants": [
+          {
+            "name": "baseline"
+          },
+          {
+            "name": "variant_a"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "experiments_config_present_v1": {
+      "json": {
+        "dataset": {
+          "enable_llm_generation": true,
+          "max_synthetic_questions": 40,
+          "min_label_confidence": "low",
+          "path": null,
+          "sample_docs_per_source_type": 10,
+          "seed": 42,
+          "split": null
+        },
+        "embedding_index": {
+          "boost_weight": 0.2,
+          "collection_name": "medical_docs",
+          "collection_name_suffix": null,
+          "embedding_batch_size": 10,
+          "embedding_model": "text-embedding-v4",
+          "keyword_weight": 0.2,
+          "materialize_html": true,
+          "rebuild_policy": "if_missing_or_stale",
+          "semantic_weight": 0.6
+        },
+        "evaluation": {
+          "artifact_dir": "data/evals",
+          "disable_llm_judging": false,
+          "diversity_sweep": {},
+          "export_failed_generations": false,
+          "fail_on_thresholds": false,
+          "include_answer_eval": null,
+          "index_snapshot_path": null,
+          "review_manifest_path": null,
+          "run_diversity_sweep": false,
+          "run_retrieval_ablations": false,
+          "thresholds_file": null
+        },
+        "experiment_config_hash": "0e3be152c4dd4bf68cc93ef69bdbfac0f043cd25e5ef8225dd5c4a194db37fd9",
+        "experiment_file": "experiments/v1/nested_exp.yaml",
+        "generation_implementation": "existing",
+        "harness": "deterministic_rag",
+        "index_config_hash": "f85158d5c94db8a84cf2f60f740359a17ba74d450d13f6725878141350f2e077",
+        "ingestion": {
+          "html_extractor_mode": "auto",
+          "html_extractor_strategy": "trafilatura_bs",
+          "index_only_classified_pages": true,
+          "page_classification_enabled": true,
+          "pdf_extractor_strategy": "pypdf_pdfplumber",
+          "pdf_table_extractor": "heuristic",
+          "source_chunk_configs": {
+            "default": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 100,
+              "strategy": "custom_recursive"
+            },
+            "html": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 80,
+              "strategy": "custom_recursive"
+            },
+            "markdown": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 80,
+              "strategy": "custom_recursive"
+            },
+            "pdf": {
+              "chunk_overlap": 64,
+              "chunk_size": 512,
+              "embedding_model": "text-embedding-v4",
+              "min_chunk_size": 100,
+              "strategy": "custom_recursive"
+            }
+          },
+          "structured_chunking_enabled": true
+        },
+        "metadata": {
+          "description": "",
+          "hypothesis": "",
+          "name": "Nested Experiment",
+          "owner": "",
+          "tags": []
+        },
+        "retrieval": {
+          "enable_diversification": true,
+          "max_chunks_per_source": 3,
+          "max_chunks_per_source_page": 2,
+          "mmr_lambda": 0.75,
+          "overfetch_multiplier": 4,
+          "search_mode": "rrf_hybrid",
+          "top_k": 5
+        },
+        "schema_version": 1,
+        "tracking": {
+          "wandb": {
+            "enabled": false,
+            "entity": null,
+            "group": null,
+            "job_type": "pipeline_eval",
+            "log_artifacts": false,
+            "metrics_verbosity": "standard",
+            "mode": "online",
+            "notes": null,
+            "project": null,
+            "tags": []
+          }
+        },
+        "variants": []
+      },
+      "status": 200
+    },
+    "experiments_config_symlinked": {
+      "json": {
+        "detail": "Experiment config not found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "experiments_list": {
+      "json": {
+        "configs": [
+          {
+            "availability": "error",
+            "description": "",
+            "error": "malformed_config",
+            "experiment_id": "malformed_exp",
+            "file": "malformed_exp.yaml",
+            "has_results": false,
+            "name": "malformed_exp",
+            "primary_metric": null,
+            "variant_count": 0
+          },
+          {
+            "availability": "error",
+            "description": "",
+            "error": "oversized",
+            "experiment_id": "oversized_exp",
+            "file": "oversized_exp.yaml",
+            "has_results": false,
+            "name": "oversized_exp",
+            "primary_metric": null,
+            "variant_count": 0
+          },
+          {
+            "availability": "available",
+            "description": "Deterministic config",
+            "experiment_id": "valid_exp",
+            "file": "valid_exp.yaml",
+            "has_results": true,
+            "name": "Valid Experiment",
+            "primary_metric": "ndcg_at_k",
+            "variant_count": 2
+          },
+          {
+            "availability": "available",
+            "description": "",
+            "experiment_id": "nested_exp",
+            "file": "v1/nested_exp.yaml",
+            "has_results": false,
+            "name": "Nested Experiment",
+            "primary_metric": null,
+            "variant_count": 0
+          }
+        ],
+        "reports": [
+          {
+            "availability": "unavailable",
+            "config_ref": null,
+            "error": "invalid_report_id",
+            "file": "outputs/bad name_report.json",
+            "report_id": "bad name",
+            "report_sha256": null,
+            "schema_kind": "unsupported"
+          },
+          {
+            "availability": "unavailable",
+            "config_ref": null,
+            "error": "missing",
+            "file": "outputs/linked_report.json",
+            "report_id": "linked",
+            "report_sha256": null,
+            "schema_kind": "unsupported"
+          },
+          {
+            "availability": "unavailable",
+            "config_ref": null,
+            "error": "malformed",
+            "file": "outputs/malformed_report.json",
+            "report_id": "malformed",
+            "report_sha256": "adc6108125c1695bcc60737d467fdb09cc68b8f11e008ee56803a6162d0b7240",
+            "schema_kind": "unsupported"
+          },
+          {
+            "availability": "unavailable",
+            "config_ref": null,
+            "error": "oversized",
+            "file": "outputs/oversized_report.json",
+            "report_id": "oversized",
+            "report_sha256": null,
+            "schema_kind": "unsupported"
+          },
+          {
+            "availability": "unsupported",
+            "config_ref": null,
+            "file": "outputs/unsupported_report.json",
+            "report_id": "unsupported",
+            "report_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "schema_kind": "unsupported"
+          },
+          {
+            "any_target_met": true,
+            "availability": "available",
+            "config_ref": null,
+            "experiment_name": "valid_exp",
+            "file": "outputs/valid_exp_report.json",
+            "report_id": "valid_exp",
+            "report_sha256": "1bee61578332a75eed09fb7e27a5b68c3978660a608ff8252c8bc1017910cf91",
+            "schema_kind": "legacy_feature_addition",
+            "timestamp": "2026-01-01T00:00:00Z",
+            "winner": "variant_a"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "experiments_results_invalid_name": {
+      "json": {
+        "detail": "Invalid experiment name. Only alphanumeric characters, dots, underscores, and hyphens are allowed.",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 400
+        }
+      },
+      "status": 400
+    },
+    "experiments_results_malformed": {
+      "json": {
+        "detail": "Report unavailable",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 422
+        }
+      },
+      "status": 422
+    },
+    "experiments_results_missing": {
+      "json": {
+        "detail": "Report not found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "experiments_results_oversized": {
+      "json": {
+        "detail": "Report unavailable",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 422
+        }
+      },
+      "status": 422
+    },
+    "experiments_results_present": {
+      "json": {
+        "_artifact": {
+          "availability": "available",
+          "case_records_availability": "not_exposed_by_report_api",
+          "comparable": false,
+          "config_binding": null,
+          "config_ref": null,
+          "report_id": "valid_exp",
+          "report_sha256": "1bee61578332a75eed09fb7e27a5b68c3978660a608ff8252c8bc1017910cf91",
+          "schema_kind": "legacy_feature_addition"
+        },
+        "any_target_met": true,
+        "baseline": {
+          "metrics": {
+            "ndcg_at_k": 0.5
+          },
+          "name": "baseline"
+        },
+        "config": {
+          "run_name": "contract"
+        },
+        "experiment_name": "valid_exp",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "variants": [
+          {
+            "metrics": {
+              "ndcg_at_k": 0.6
+            },
+            "name": "variant_a"
+          }
+        ],
+        "winner": {
+          "name": "variant_a"
+        }
+      },
+      "status": 200
+    },
+    "experiments_results_symlinked": {
+      "json": {
+        "detail": "Report not found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "experiments_results_unsupported": {
+      "json": {
+        "detail": "Report schema unsupported",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 422
+        }
+      },
+      "status": 422
+    }
+  },
+  "volatile_fields": [
+    "request_id"
+  ]
+}

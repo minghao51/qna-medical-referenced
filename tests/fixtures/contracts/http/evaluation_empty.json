@@ -1,0 +1,112 @@
+{
+  "scenarios": {
+    "evaluation_empty_ablation": {
+      "json": {
+        "detail": "No evaluation runs found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_empty_ablation_full": {
+      "json": {
+        "message": "No ablation results available",
+        "runs": []
+      },
+      "status": 200
+    },
+    "evaluation_empty_answer_quality_missing": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_empty_history": {
+      "json": {
+        "runs": [],
+        "sources": {
+          "mode": "local"
+        },
+        "summary": {
+          "avg_duration": null,
+          "avg_hit_rate": null,
+          "avg_latency_p50": null,
+          "avg_mrr": null,
+          "sources": {},
+          "total_runs": 0
+        }
+      },
+      "status": 200
+    },
+    "evaluation_empty_l6_records": {
+      "json": {
+        "detail": "No evaluation runs found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_empty_latest": {
+      "json": {
+        "detail": "No evaluation runs found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_empty_run_missing": {
+      "json": {
+        "detail": "Run directory not found: 20260109T000000Z_missing",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_empty_runs": {
+      "json": [],
+      "status": 200
+    },
+    "evaluation_empty_step_metrics": {
+      "json": {
+        "detail": "No evaluation runs found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "evaluation_empty_step_records": {
+      "json": {
+        "detail": "No evaluation runs found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    }
+  },
+  "volatile_fields": [
+    "request_id"
+  ]
+}

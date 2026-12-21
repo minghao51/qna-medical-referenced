@@ -1,0 +1,415 @@
+{
+  "scenarios": {
+    "research_dataset_cases_available": {
+      "json": {
+        "catalog_id": "golden-all",
+        "items": [
+          {
+            "difficulty": null,
+            "expected_keywords": null,
+            "expected_source_labels": null,
+            "label_confidence": null,
+            "locator": {
+              "revision_sha256": "193c60460a78fbe040321a29de0e6966968e8ef4d205397ca1595535139ede22",
+              "source_ordinal": 1
+            },
+            "normalized_review_status": null,
+            "query_category": null,
+            "question": "beta",
+            "raw_review_status": null,
+            "source_case_id": "q-all-2",
+            "source_family": null,
+            "split": "test",
+            "stored_turns": null,
+            "topic": null
+          }
+        ],
+        "limit": 1,
+        "offset": 1,
+        "revision_sha256": "193c60460a78fbe040321a29de0e6966968e8ef4d205397ca1595535139ede22",
+        "total": 2
+      },
+      "status": 200
+    },
+    "research_dataset_cases_conversation": {
+      "json": {
+        "catalog_id": "golden-conversations",
+        "items": [
+          {
+            "difficulty": null,
+            "expected_keywords": null,
+            "expected_source_labels": null,
+            "label_confidence": null,
+            "locator": {
+              "revision_sha256": "5829975eec17f20517baaaa30933b58394623d1d51a89558341e11c45a29410e",
+              "source_ordinal": 0
+            },
+            "normalized_review_status": null,
+            "query_category": "contextual_followup",
+            "question": null,
+            "raw_review_status": null,
+            "source_case_id": "conv-1",
+            "source_family": null,
+            "split": null,
+            "stored_turns": [
+              {
+                "content": "hi",
+                "role": "user"
+              },
+              {
+                "content": "hello",
+                "role": "assistant"
+              }
+            ],
+            "topic": null
+          }
+        ],
+        "limit": 20,
+        "offset": 0,
+        "revision_sha256": "5829975eec17f20517baaaa30933b58394623d1d51a89558341e11c45a29410e",
+        "total": 1
+      },
+      "status": 200
+    },
+    "research_dataset_cases_missing_source": {
+      "json": {
+        "detail": "catalog_unavailable",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "research_dataset_cases_stale_revision": {
+      "json": {
+        "detail": "catalog_revision_changed",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 409
+        }
+      },
+      "status": 409
+    },
+    "research_dataset_cases_summary_only": {
+      "json": {
+        "detail": "catalog_cases_unavailable",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 409
+        }
+      },
+      "status": 409
+    },
+    "research_dataset_cases_unknown": {
+      "json": {
+        "detail": "catalog_not_found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "research_dataset_detail_available": {
+      "json": {
+        "availability": "available",
+        "availability_reason": null,
+        "case_projection": "available",
+        "catalog_id": "golden-all",
+        "inventory_ref": null,
+        "kind": "query_fixture",
+        "label": "Golden queries — all",
+        "label_confidence_counts": {
+          "high": 1
+        },
+        "origin_ref": "golden_queries_all.json",
+        "raw_review_status_counts": {
+          "approved": 1
+        },
+        "record_count": 2,
+        "record_unit": "question",
+        "review_authority": "not_assessed",
+        "review_status_missing_count": 1,
+        "revision_sha256": "193c60460a78fbe040321a29de0e6966968e8ef4d205397ca1595535139ede22",
+        "split_counts": {
+          "dev": 1,
+          "test": 1
+        },
+        "turn_count": null
+      },
+      "status": 200
+    },
+    "research_dataset_detail_missing_source": {
+      "json": {
+        "availability": "missing",
+        "availability_reason": "file_missing",
+        "case_projection": "unavailable",
+        "catalog_id": "golden-original",
+        "inventory_ref": null,
+        "kind": "query_fixture",
+        "label": "Golden queries — original",
+        "label_confidence_counts": null,
+        "origin_ref": "golden_queries.json",
+        "raw_review_status_counts": null,
+        "record_count": null,
+        "record_unit": "question",
+        "review_authority": "not_assessed",
+        "review_status_missing_count": null,
+        "revision_sha256": null,
+        "split_counts": null,
+        "turn_count": null
+      },
+      "status": 200
+    },
+    "research_dataset_detail_summary_only": {
+      "json": {
+        "availability": "available",
+        "availability_reason": null,
+        "case_projection": "summary_only",
+        "catalog_id": "d11-review",
+        "inventory_ref": null,
+        "kind": "review_dataset",
+        "label": "D11 frozen review set",
+        "label_confidence_counts": null,
+        "origin_ref": "dataset.json",
+        "raw_review_status_counts": {
+          "approved": 1
+        },
+        "record_count": 2,
+        "record_unit": "case",
+        "review_authority": "manifest_declared_not_authenticated",
+        "review_status_missing_count": 0,
+        "revision_sha256": "549b296bf3eaaf624a6968adf9d6754e30e9e20ae66e135ee978c98dc22ea353",
+        "split_counts": {
+          "answerable": 1,
+          "unanswerable": 1
+        },
+        "turn_count": null
+      },
+      "status": 200
+    },
+    "research_dataset_detail_unknown": {
+      "json": {
+        "detail": "catalog_not_found",
+        "error": {
+          "code": "http_error",
+          "request_id": "<volatile>",
+          "status_code": 404
+        }
+      },
+      "status": 404
+    },
+    "research_datasets_list": {
+      "json": {
+        "datasets": [
+          {
+            "availability": "missing",
+            "availability_reason": "file_missing",
+            "case_projection": "unavailable",
+            "catalog_id": "golden-original",
+            "inventory_ref": null,
+            "kind": "query_fixture",
+            "label": "Golden queries — original",
+            "label_confidence_counts": null,
+            "origin_ref": "golden_queries.json",
+            "raw_review_status_counts": null,
+            "record_count": null,
+            "record_unit": "question",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": null,
+            "revision_sha256": null,
+            "split_counts": null,
+            "turn_count": null
+          },
+          {
+            "availability": "missing",
+            "availability_reason": "file_missing",
+            "case_projection": "unavailable",
+            "catalog_id": "golden-comprehensive",
+            "inventory_ref": null,
+            "kind": "query_fixture",
+            "label": "Golden queries — comprehensive",
+            "label_confidence_counts": null,
+            "origin_ref": "golden_queries_comprehensive.json",
+            "raw_review_status_counts": null,
+            "record_count": null,
+            "record_unit": "question",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": null,
+            "revision_sha256": null,
+            "split_counts": null,
+            "turn_count": null
+          },
+          {
+            "availability": "missing",
+            "availability_reason": "file_missing",
+            "case_projection": "unavailable",
+            "catalog_id": "golden-diverse",
+            "inventory_ref": null,
+            "kind": "query_fixture",
+            "label": "Golden queries — diverse",
+            "label_confidence_counts": null,
+            "origin_ref": "golden_queries_diverse.json",
+            "raw_review_status_counts": null,
+            "record_count": null,
+            "record_unit": "question",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": null,
+            "revision_sha256": null,
+            "split_counts": null,
+            "turn_count": null
+          },
+          {
+            "availability": "available",
+            "availability_reason": null,
+            "case_projection": "available",
+            "catalog_id": "golden-expanded",
+            "inventory_ref": null,
+            "kind": "query_fixture",
+            "label": "Golden queries — expanded",
+            "label_confidence_counts": null,
+            "origin_ref": "golden_queries_expanded.json",
+            "raw_review_status_counts": null,
+            "record_count": 1,
+            "record_unit": "question",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": 1,
+            "revision_sha256": "e1bde810006a4aa1b2fab082b8307c973d16432be3267c7e38d889d7514fd40f",
+            "split_counts": null,
+            "turn_count": null
+          },
+          {
+            "availability": "available",
+            "availability_reason": null,
+            "case_projection": "available",
+            "catalog_id": "golden-all",
+            "inventory_ref": null,
+            "kind": "query_fixture",
+            "label": "Golden queries — all",
+            "label_confidence_counts": {
+              "high": 1
+            },
+            "origin_ref": "golden_queries_all.json",
+            "raw_review_status_counts": {
+              "approved": 1
+            },
+            "record_count": 2,
+            "record_unit": "question",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": 1,
+            "revision_sha256": "193c60460a78fbe040321a29de0e6966968e8ef4d205397ca1595535139ede22",
+            "split_counts": {
+              "dev": 1,
+              "test": 1
+            },
+            "turn_count": null
+          },
+          {
+            "availability": "available",
+            "availability_reason": null,
+            "case_projection": "available",
+            "catalog_id": "golden-conversations",
+            "inventory_ref": null,
+            "kind": "conversation_fixture",
+            "label": "Golden conversations",
+            "label_confidence_counts": null,
+            "origin_ref": "golden_conversations.json",
+            "raw_review_status_counts": null,
+            "record_count": 1,
+            "record_unit": "conversation",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": null,
+            "revision_sha256": "5829975eec17f20517baaaa30933b58394623d1d51a89558341e11c45a29410e",
+            "split_counts": null,
+            "turn_count": 2
+          },
+          {
+            "availability": "available",
+            "availability_reason": null,
+            "case_projection": "summary_only",
+            "catalog_id": "d11-review",
+            "inventory_ref": null,
+            "kind": "review_dataset",
+            "label": "D11 frozen review set",
+            "label_confidence_counts": null,
+            "origin_ref": "dataset.json",
+            "raw_review_status_counts": {
+              "approved": 1
+            },
+            "record_count": 2,
+            "record_unit": "case",
+            "review_authority": "manifest_declared_not_authenticated",
+            "review_status_missing_count": 0,
+            "revision_sha256": "549b296bf3eaaf624a6968adf9d6754e30e9e20ae66e135ee978c98dc22ea353",
+            "split_counts": {
+              "answerable": 1,
+              "unanswerable": 1
+            },
+            "turn_count": null
+          },
+          {
+            "availability": "available",
+            "availability_reason": null,
+            "case_projection": "unavailable",
+            "catalog_id": "lab-reference",
+            "inventory_ref": null,
+            "kind": "reference_csv",
+            "label": "LabQAR reference ranges",
+            "label_confidence_counts": null,
+            "origin_ref": "reference_ranges.csv",
+            "raw_review_status_counts": null,
+            "record_count": 1,
+            "record_unit": "row",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": null,
+            "revision_sha256": "5f86029c99a02fbe1f61c818c3ffd0a46395d701f19b25a66525ebf6ae614625",
+            "split_counts": null,
+            "turn_count": null
+          },
+          {
+            "availability": "inventory_reference",
+            "availability_reason": null,
+            "case_projection": "unavailable",
+            "catalog_id": "d11-index",
+            "inventory_ref": "/documents",
+            "kind": "retrieval_index",
+            "label": "D11 retrieval index",
+            "label_confidence_counts": null,
+            "origin_ref": "chroma-d11",
+            "raw_review_status_counts": null,
+            "record_count": null,
+            "record_unit": "chunk",
+            "review_authority": "not_assessed",
+            "review_status_missing_count": null,
+            "revision_sha256": null,
+            "split_counts": null,
+            "turn_count": null
+          }
+        ],
+        "overlap": [
+          {
+            "intersection_unique_query_count": 1,
+            "left_catalog_id": "golden-all",
+            "left_revision": "193c60460a78fbe040321a29de0e6966968e8ef4d205397ca1595535139ede22",
+            "left_unique_query_count": 2,
+            "method": "exact_stored_query_text",
+            "near_duplicate_status": "not_assessed",
+            "normalization": "none",
+            "right_catalog_id": "golden-expanded",
+            "right_revision": "e1bde810006a4aa1b2fab082b8307c973d16432be3267c7e38d889d7514fd40f",
+            "right_unique_query_count": 1
+          }
+        ]
+      },
+      "status": 200
+    }
+  },
+  "volatile_fields": [
+    "request_id"
+  ]
+}
