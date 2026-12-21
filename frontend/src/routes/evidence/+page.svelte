@@ -225,7 +225,9 @@
 								match: 'truthy',
 								fallback: 'Unknown source'
 							})}
-							{@const location = getEvidenceLocation(item, '')}
+							{@const location = getEvidenceLocation(item, '', {
+								normalizePage: false
+							})}
 							<tr>
 								<td data-label="Source">
 									<span class="source-title">{sourceName}</span>

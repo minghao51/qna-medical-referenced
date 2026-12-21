@@ -206,6 +206,16 @@ test.describe('evidence display formatting', () => {
 		expect(getEvidenceLocation({ source_type: 'pdf' }, 'Not provided')).toBe('Not provided');
 		expect(getEvidenceLocation({ source_type: 'pdf', page: 4 }, '')).toBe('PDF page 4');
 		expect(getEvidenceLocation({ source_type: 'html', page: 1 }, '')).toBe('');
+		expect(
+			getEvidenceLocation({ source_type: 'pdf' }, 'Not provided', { normalizePage: false })
+		).toBe('PDF page undefined');
+		expect(
+			getEvidenceLocation(
+				{ source_type: 'pdf', page: null },
+				'Not provided',
+				{ normalizePage: false }
+			)
+		).toBe('Not provided');
 	});
 
 	test('formats the basename of a recorded source path', () => {

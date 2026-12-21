@@ -116,8 +116,13 @@ export function getEvidenceDisplayName(
 	return options.fallback;
 }
 
-export function getEvidenceLocation(source: EvidenceLocationSource, missing: string): string {
-	const page = source.source_type === 'pdf' ? source.page ?? null : null;
+export function getEvidenceLocation(
+	source: EvidenceLocationSource,
+	missing: string,
+	options: { normalizePage?: boolean } = {}
+): string {
+	if (source.source_type !== 'pdf') return missing;
+	const page = options.normalizePage === false ? source.page : source.page ?? null;
 	return page !== null ? `PDF page ${page}` : missing;
 }
 
