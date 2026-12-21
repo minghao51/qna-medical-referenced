@@ -6,17 +6,20 @@
 	import LoadingSkeleton from '$lib/components/LoadingSkeleton.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
 	import { getExperiments, getExperimentResults, isUnauthorized } from '$lib/utils/api';
-	import { createRequestSequence } from '$lib/utils/client-resource';
 	import { calculateMetricDelta, formatDecimal, metricNumber } from '$lib/utils/eval';
+	import {
+		createReportSelectionController,
+		reportUrl,
+		requestedReportFromUrl
+	} from '$lib/utils/report-selection';
 	import { normalizeLegacyArchive, primaryMetricKey } from '$lib/utils/research';
+	import type { ReportLoadState, ReportMessages } from '$lib/utils/report-selection';
 	import type {
 		ExperimentListResponse,
 		ExperimentReport,
 		ExperimentReportSummary,
 		LegacyArchiveVariant
 	} from '$lib/types';
-
-	type LoadState = 'loading' | 'available' | 'missing' | 'unsupported' | 'unauthorized' | 'error';
 
 	type DeclaredVariant = {
 		name?: string;
@@ -44,16 +47,14 @@
 	};
 
 	const preferredReportId = 'medical_semantic_chunking_exp';
-	const reportIdPattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
-	let loadState = $state<LoadState>('loading');
+	let loadState = $state<ReportLoadState>('loading');
 	let errorMessage = $state('');
 	let list = $state<ExperimentListResponse | null>(null);
 	let selectedReportId = $state('');
 	let report = $state<ExperimentReport | null>(null);
 	let variantData = $state<VariantData[]>([]);
 	let selectedName = $state('');
-	const requestSequence = createRequestSequence();
 
 	const availableReports = $derived(
 		(list?.reports ?? []).filter(
@@ -61,7 +62,6 @@
 				item.availability === 'available' && typeof item.report_id === 'string'
 		)
 	);
-	const primaryKey = $derived(report ? primaryMetricKey(report.primary_metric) : null);
 	const metricLabel = $derived.by(() => {
 		const raw = report?.primary_metric ?? '';
 		const match = raw.match(/^ndcg@(.+)$/i);
@@ -123,21 +123,6 @@
 		{ variant: 'Both reranking', ndcg: '0.6647', p50: '774.0 ms' }
 	];
 
-	function requestedReportFromUrl(): string | null {
-		if (typeof window === 'undefined') return null;
-		const requested = new URLSearchParams(window.location.search).get('report');
-		return requested && reportIdPattern.test(requested) && requested !== '.' && requested !== '..'
-			? requested
-			: null;
-	}
-
-	function syncUrl(reportId: string) {
-		if (typeof window === 'undefined') return;
-		const params = new URLSearchParams(window.location.search);
-		params.set('report', reportId);
-		window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-	}
-
 	function buildRows(payload: ExperimentReport) {
 		const projection = normalizeLegacyArchive(payload);
 		const rawRows = [payload.baseline, ...payload.variants];
@@ -190,74 +175,90 @@
 			'';
 	}
 
-	async function loadReport(reportId: string) {
-		const token = requestSequence.next();
-		loadState = 'loading';
-		errorMessage = '';
-		report = null;
-		variantData = [];
-		try {
-			const payload = await getExperimentResults<ExperimentReport>(reportId);
-			if (!requestSequence.isCurrent(token)) return;
-			const projection = normalizeLegacyArchive(payload);
-			if (
-				projection.schema_kind !== 'legacy_feature_addition' ||
-				projection.variants.length === 0
-			) {
-				loadState = 'unsupported';
-				return;
+	const reportMessages: ReportMessages = {
+		detailErrorFallback: 'The archived feature report could not be read.',
+		listErrorFallback: 'The archived report list is unavailable.',
+		notices: {
+			unauthorized: {
+				title: 'Research access required',
+				body: 'This private-lab feature view needs the authenticated gateway. It does not fall back to a latest report.',
+				link: { href: '/ask', label: 'Back to Ask' }
+			},
+			missing: {
+				title: 'Requested archived report unavailable',
+				body: ({ selectedReportId }) =>
+					selectedReportId
+						? `${selectedReportId} is not an available report in this archive. No latest report was substituted.`
+						: 'No supported archived feature report is available in this installation.',
+				link: { href: '/experiments', label: 'Open the config explorer' }
+			},
+			unsupported: {
+				title: 'Unsupported archive schema',
+				body: 'This report does not match the reviewed legacy shape. Its raw data remains available through the config explorer.',
+				link: { href: '/experiments', label: 'Inspect raw experiment data' }
+			},
+			error: {
+				title: 'Archived feature report unavailable',
+				body: ({ errorMessage }) => errorMessage || 'The report could not be read safely.',
+				link: null
 			}
-			report = payload;
-			buildRows(payload);
-			loadState = 'available';
-		} catch (error) {
-			if (!requestSequence.isCurrent(token)) return;
-			const message =
-				error instanceof Error ? error.message : 'The archived feature report could not be read.';
-			errorMessage = message;
-			loadState = isUnauthorized(message) ? 'unauthorized' : 'error';
 		}
+	};
+
+	function syncUrl(reportId: string) {
+		if (typeof window === 'undefined') return;
+		window.history.replaceState(
+			{},
+			'',
+			reportUrl(`${window.location.pathname}${window.location.search}`, reportId)
+		);
 	}
 
-	async function loadPage() {
-		loadState = 'loading';
-		errorMessage = '';
-		const requested = requestedReportFromUrl();
-		try {
-			list = await getExperiments<ExperimentListResponse>();
-			if (availableReports.length === 0) {
-				loadState = 'missing';
-				return;
+	const reportSelection = createReportSelectionController({
+		list: () => getExperiments<ExperimentListResponse>(),
+		detail: (reportId) => getExperimentResults<ExperimentReport>(reportId),
+		getReports: (payload) => {
+			const reports = (payload as ExperimentListResponse | null)?.reports ?? [];
+			return reports
+				.filter(
+					(item): item is ExperimentReportSummary & { report_id: string } =>
+						item.availability === 'available' && typeof item.report_id === 'string'
+				)
+				.map((item) => ({ id: item.report_id }));
+		},
+		preferredId: preferredReportId,
+		project: (payload) => {
+			const projection = normalizeLegacyArchive(payload);
+			return {
+				supported:
+					projection.schema_kind === 'legacy_feature_addition' &&
+					projection.variants.length > 0,
+				view: projection
+			};
+		},
+		classifyError: (error) => (isUnauthorized(error) ? 'unauthorized' : 'error'),
+		messages: reportMessages,
+		onState: (state) => {
+			loadState = state.loadState;
+			errorMessage = state.errorMessage;
+			selectedReportId = state.selectedReportId;
+			list = state.list as ExperimentListResponse | null;
+			report = state.report as ExperimentReport | null;
+			if (state.report === null) {
+				variantData = [];
+			} else if (state.loadState === 'available') {
+				buildRows(state.report as ExperimentReport);
 			}
-			if (requested && !availableReports.some((item) => item.report_id === requested)) {
-				selectedReportId = requested;
-				loadState = 'missing';
-				return;
-			}
-			const chosen =
-				requested ??
-				availableReports.find((item) => item.report_id === preferredReportId)?.report_id ??
-				availableReports[0].report_id;
-			selectedReportId = chosen;
-			syncUrl(chosen);
-			await loadReport(chosen);
-		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : 'The archived report list is unavailable.';
-			errorMessage = message;
-			loadState = isUnauthorized(message) ? 'unauthorized' : 'error';
-		}
-	}
+		},
+		onReportSelected: syncUrl
+	});
 
 	function selectReport(reportId: string) {
-		if (!availableReports.some((item) => item.report_id === reportId)) return;
-		selectedReportId = reportId;
-		syncUrl(reportId);
-		void loadReport(reportId);
+		reportSelection.selectReport(reportId);
 	}
 
 	onMount(() => {
-		void loadPage();
+		void reportSelection.loadPage(requestedReportFromUrl(window.location.search));
 	});
 </script>
 

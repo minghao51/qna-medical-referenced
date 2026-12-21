@@ -6,10 +6,15 @@
 	import MeasurementCoverage from '$lib/components/MeasurementCoverage.svelte';
 	import ResearchNav from '$lib/components/ResearchNav.svelte';
 	import { getExperiments, getExperimentResults, isUnauthorized } from '$lib/utils/api';
-	import { createRequestSequence } from '$lib/utils/client-resource';
-	import { formatDecimal, formatPercent } from '$lib/utils/eval';
+	import { formatPercent } from '$lib/utils/eval';
 	import { formatCount, formatReportDate } from '$lib/utils/format';
+	import {
+		createReportSelectionController,
+		reportUrl,
+		requestedReportFromUrl
+	} from '$lib/utils/report-selection';
 	import { normalizeLegacyArchive } from '$lib/utils/research';
+	import type { ReportLoadState, ReportMessages } from '$lib/utils/report-selection';
 	import type {
 		ExperimentListResponse,
 		ExperimentReport,
@@ -17,18 +22,14 @@
 		LegacyArchiveProjection
 	} from '$lib/types';
 
-	type LoadState = 'loading' | 'available' | 'missing' | 'unsupported' | 'unauthorized' | 'error';
-
 	const preferredReportId = 'medical_semantic_chunking_exp';
-	const reportIdPattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
-	let loadState = $state<LoadState>('loading');
+	let loadState = $state<ReportLoadState>('loading');
 	let errorMessage = $state('');
 	let list = $state<ExperimentListResponse | null>(null);
 	let selectedReportId = $state('');
 	let report = $state<ExperimentReport | null>(null);
 	let archive = $state<LegacyArchiveProjection | null>(null);
-	const requestSequence = createRequestSequence();
 
 	const availableReports = $derived(
 		(list?.reports ?? []).filter(
@@ -49,89 +50,86 @@
 			: null
 	);
 
-	function requestedReportFromUrl(): string | null {
-		if (typeof window === 'undefined') return null;
-		const requested = new URLSearchParams(window.location.search).get('report');
-		return requested && reportIdPattern.test(requested) && requested !== '.' && requested !== '..'
-			? requested
-			: null;
-	}
+	const reportMessages: ReportMessages = {
+		detailErrorFallback: 'The archived evaluation could not be read.',
+		listErrorFallback: 'The archived evaluation list is unavailable.',
+		notices: {
+			unauthorized: {
+				title: 'Research access required',
+				body: 'This private-lab view needs the authenticated gateway. It does not fall back to a latest run.',
+				link: { href: '/ask', label: 'Back to Ask' }
+			},
+			missing: {
+				title: 'Requested archived report unavailable',
+				body: ({ selectedReportId }) =>
+					selectedReportId
+						? `${selectedReportId} is not an available report in this archive. No latest report was substituted.`
+						: 'No supported archived report is available in this installation.',
+				link: { href: '/eval', label: 'Open legacy evaluation diagnostics' }
+			},
+			unsupported: {
+				title: 'Unsupported archive schema',
+				body: 'This report does not match the reviewed legacy shape. Its raw diagnostics remain available on the legacy evaluation page.',
+				link: { href: '/eval', label: 'Inspect raw diagnostics' }
+			},
+			error: {
+				title: 'Archived evaluation unavailable',
+				body: ({ errorMessage }) => errorMessage || 'The report could not be read safely.',
+				link: { href: '/eval', label: 'Open legacy evaluation diagnostics' }
+			}
+		}
+	};
 
 	function syncUrl(reportId: string) {
 		if (typeof window === 'undefined') return;
-		const params = new URLSearchParams(window.location.search);
-		params.set('report', reportId);
-		window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+		window.history.replaceState(
+			{},
+			'',
+			reportUrl(`${window.location.pathname}${window.location.search}`, reportId)
+		);
 	}
 
-	async function loadReport(reportId: string) {
-		const token = requestSequence.next();
-		loadState = 'loading';
-		errorMessage = '';
-		report = null;
-		archive = null;
-		try {
-			const payload = await getExperimentResults<ExperimentReport>(reportId);
-			if (!requestSequence.isCurrent(token)) return;
+	const reportSelection = createReportSelectionController({
+		list: () => getExperiments<ExperimentListResponse>(),
+		detail: (reportId) => getExperimentResults<ExperimentReport>(reportId),
+		getReports: (payload) => {
+			const reports = (payload as ExperimentListResponse | null)?.reports ?? [];
+			return reports
+				.filter(
+					(item): item is ExperimentReportSummary & { report_id: string } =>
+						item.availability === 'available' && typeof item.report_id === 'string'
+				)
+				.map((item) => ({ id: item.report_id }));
+		},
+		preferredId: preferredReportId,
+		project: (payload) => {
 			const projection = normalizeLegacyArchive(payload);
-			if (
-				projection.schema_kind !== 'legacy_feature_addition' ||
-				projection.variants.length === 0
-			) {
-				loadState = 'unsupported';
-				return;
-			}
-			report = payload;
-			archive = projection;
-			loadState = 'available';
-		} catch (error) {
-			if (!requestSequence.isCurrent(token)) return;
-			const message =
-				error instanceof Error ? error.message : 'The archived evaluation could not be read.';
-			errorMessage = message;
-			loadState = isUnauthorized(message) ? 'unauthorized' : 'error';
-		}
-	}
-
-	async function loadPage() {
-		loadState = 'loading';
-		errorMessage = '';
-		const requested = requestedReportFromUrl();
-		try {
-			list = await getExperiments<ExperimentListResponse>();
-			if (availableReports.length === 0) {
-				loadState = 'missing';
-				return;
-			}
-			if (requested && !availableReports.some((item) => item.report_id === requested)) {
-				selectedReportId = requested;
-				loadState = 'missing';
-				return;
-			}
-			const chosen =
-				requested ??
-				availableReports.find((item) => item.report_id === preferredReportId)?.report_id ??
-				availableReports[0].report_id;
-			selectedReportId = chosen;
-			syncUrl(chosen);
-			await loadReport(chosen);
-		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : 'The archived evaluation list is unavailable.';
-			errorMessage = message;
-			loadState = isUnauthorized(message) ? 'unauthorized' : 'error';
-		}
-	}
+			return {
+				supported:
+					projection.schema_kind === 'legacy_feature_addition' &&
+					projection.variants.length > 0,
+				view: projection
+			};
+		},
+		classifyError: (error) => (isUnauthorized(error) ? 'unauthorized' : 'error'),
+		messages: reportMessages,
+		onState: (state) => {
+			loadState = state.loadState;
+			errorMessage = state.errorMessage;
+			selectedReportId = state.selectedReportId;
+			list = state.list as ExperimentListResponse | null;
+			report = state.report as ExperimentReport | null;
+			archive = state.view as LegacyArchiveProjection | null;
+		},
+		onReportSelected: syncUrl
+	});
 
 	function selectReport(reportId: string) {
-		if (!availableReports.some((item) => item.report_id === reportId)) return;
-		selectedReportId = reportId;
-		syncUrl(reportId);
-		void loadReport(reportId);
+		reportSelection.selectReport(reportId);
 	}
 
 	onMount(() => {
-		void loadPage();
+		void reportSelection.loadPage(requestedReportFromUrl(window.location.search));
 	});
 </script>
 
