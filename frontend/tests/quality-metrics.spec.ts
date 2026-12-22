@@ -2,11 +2,14 @@ import { test, expect, type Page } from '@playwright/test';
 import { denyUnmockedRequests, mockEvaluationApi, proxyBrowserApiRequests } from './helpers';
 import { qualityEvaluationFixture } from './fixtures';
 
-async function mockEvaluationPage(page: Page) {
+async function mockEvaluationPage(
+	page: Page,
+	latest: ReturnType<typeof qualityEvaluationFixture> = qualityEvaluationFixture()
+) {
 	await denyUnmockedRequests(page);
 	await proxyBrowserApiRequests(page);
 	await mockEvaluationApi(page, {
-		latest: { status: 200, body: qualityEvaluationFixture() },
+		latest: { status: 200, body: latest },
 		history: { status: 200, body: { runs: [] } },
 		ablation: { status: 200, body: { ablation_runs: [], message: 'No ablation runs yet' } }
 	});
@@ -130,11 +133,6 @@ test.describe('Quality Metrics Dashboard', () => {
 		const boilerplateRow = l1Card.locator('.metric-row').filter({ hasText: 'Boilerplate Ratio' });
 		const boilerplateValue = boilerplateRow.locator('span').last();
 		await expect(boilerplateValue).toHaveClass(/\bwarning\b/);
-
-		// Content density fixture is 0.74, a below-threshold metric without warning styling
-		const contentDensityRow = l1Card.locator('.metric-row').filter({ hasText: 'Content Density' });
-		const contentDensityValue = contentDensityRow.locator('span').last();
-		await expect(contentDensityValue).not.toHaveClass(/\bwarning\b/);
 	});
 
 	test('all quality metric cards are responsive and layout correctly', async ({ page }) => {
@@ -146,5 +144,22 @@ test.describe('Quality Metrics Dashboard', () => {
 		await page.getByRole('tab', { name: 'Retrieval' }).click();
 		const metricsGrid = page.locator('.retrieval-tab .metrics-grid').first();
 		await expect(metricsGrid).toBeVisible();
+	});
+});
+
+test.describe('Quality Metrics Dashboard below-threshold styles', () => {
+	test.beforeEach(async ({ page }) => {
+		const latest = qualityEvaluationFixture();
+		latest.step_metrics.l1.aggregate.boilerplate_ratio_mean = 0.05;
+		await mockEvaluationPage(page, latest);
+		await page.goto('/eval');
+		await page.waitForSelector('.step-card', { timeout: 15000 });
+	});
+
+	test('does not apply warning style below the boilerplate threshold', async ({ page }) => {
+		const l1Card = page.locator('.step-card').filter({ hasText: 'L1' });
+		const boilerplateRow = l1Card.locator('.metric-row').filter({ hasText: 'Boilerplate Ratio' });
+		const boilerplateValue = boilerplateRow.locator('span').last();
+		await expect(boilerplateValue).not.toHaveClass(/\bwarning\b/);
 	});
 });
