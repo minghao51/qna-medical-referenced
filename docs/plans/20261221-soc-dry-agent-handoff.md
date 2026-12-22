@@ -169,7 +169,7 @@ in the findings, section 9.
 
 Do not mark a gated task done because its implementation was skipped.
 
-## Known defects this work pins but does not fix
+## Known defects: resolved in follow-ups or still pinned
 
 Listed with evidence in the findings: unhandled clipboard rejection (FE-X1), a conditional
 assertion in `quality-metrics.spec.ts` (FE-X2), the unhandled malformed-config error in
@@ -177,6 +177,12 @@ assertion in `quality-metrics.spec.ts` (FE-X2), the unhandled malformed-config e
 demo-env secret file's permission window and path policy (BE-X4), the check/open race in
 `_safe_file` (BE-X5). The L6 line-size guard that runs after allocation (BE-X1) was
 addressed under approved D12 in P4.2 (`505be67`), with observable counts unchanged.
+
+Resolved by the approved follow-up work recorded below: FE-X1, FE-X2, BE-X2 (now 422
+`"Experiment config unavailable"`), BE-X4 (P6 `88b529f`), and BE-X5 (descriptor-relative
+`O_NOFOLLOW` open anchored at the filesystem root). Still pinned/documented: BE-X3 — one
+opaque fallback judge session per judge instance, preserved per D14 as a known
+provider-facing limit (chat requests still bind their own conversation session).
 
 ## How this package was produced
 
@@ -261,3 +267,57 @@ Decisions and deviations recorded during implementation:
 Next approval request: none required for P0–P6 as scoped; remaining follow-ups are the
 pre-existing defects listed above and P4.7 (effective-roles resolver) whenever the owner
 wants to schedule it.
+
+### 2026-12-23 — owner approved the follow-up defects and D13 effective-roles resolver
+
+Follow-up work on `main` after `c05cfd5` (all reviewed by a reviewer subagent; not pushed
+at the time of writing):
+
+| Commit | Scope |
+|---|---|
+| `ea04824` | FE-X2: make the quality-metrics warning assertion deterministic (boilerplate ratio class) |
+| `e2c5de2` | FE-X1: catch clipboard denial and render accessible `role="status"` `"Copy failed"` without changing `div.error` or button labels |
+| `7f1f7c4` | BE-X2/D10: malformed experiment config returns 422 `"Experiment config unavailable"` through the error envelope; intentional contract fixture update |
+| `a75d348` | BE-X5: open confined bytes via `O_NOFOLLOW` descriptor walk with `fstat` regular-file check and race tests |
+| `7976ec0` | FE-X1 review fix: sequence-guard superseded copy attempts, clear a single timer, cancel on unmount, add rapid-retry test |
+| `f738ea5` | FE-X2 review fix: dedicated below-threshold fixture asserts warning absence (false threshold branch) |
+| `f77cc96` | BE-X5 review fix: anchor descriptor walk at the filesystem root so ancestor symlink swaps are rejected; add root-symlink race test |
+| `8d2db90` | P4.7/D13: new pure-stdlib `src/config/effective_roles.py::resolve_effective_roles` snapshot; deepeval models, preflight, runtime-config usecase, pydantic-ai client and answer-eval credential map consume it; 32 new tests |
+| `80eebe3` | FE-X1 review follow-up: test ignores a superseded out-of-order clipboard result |
+
+Decisions / deviations:
+- D10 changed from preserve to **422** detail `"Experiment config unavailable"` for
+  decode/parse/normalization failures in `load_experiment_config` (typed
+  `ExperimentConfigParseError`); valid, missing, symlink/outside and oversized config
+  retain 200/404 behavior, and the list endpoint keeps `error: "malformed_config"`.
+  Contract fixture `experiments_config_malformed` intentionally moves from 500 to 422;
+  this is the only contract fixture change in the follow-up work.
+- D13 implemented as approved: `resolve_effective_roles(settings, *, task) ->
+  EffectiveRoleSnapshot` owns provider selection, configured vs effective model names,
+  judge light/heavy models, endpoint validation/resolution, and credential
+  setting/field names. It preserves consumer-visible differences (LiteLLM raw preflight
+  generation/judge models vs `openrouter/`-prefixed evaluation/runtime models), eager
+  endpoint validation for judge snapshots, required-credential ordering/dedup, runtime
+  embedder/enrichment overlays, and public helper names in `deepeval_models`; snapshots
+  never embed secret values. `tests/unit/evals/test_effective_roles.py`,
+  `tests/unit/cli/test_preflight.py` and `tests/unit/rag/test_effective_config.py` were
+  unchanged and pass. No M10 files were touched.
+- D14 preserved (one fallback judge session per judge instance); BE-X3 remains documented
+  as a known provider limit.
+- Review findings fixed: copy-status timer/superseded-attempt races (FE-X1), false-branch
+  threshold coverage (FE-X2), and root-path ancestor symlink race in confined reads
+  (BE-X5). Post-fix reviewer covers out-of-order clipboard results via `80eebe3`; D13
+  reviewer found no actionable issues.
+
+Final gates (working tree clean after docs update):
+- Backend lint: exit 0 — ruff/format clean (402 files), mypy clean (181 source files),
+  **5 import-linter contracts kept / 0 broken**, bandit, docs consistency.
+- Backend full suite: **2,508 passed, 10 skipped, 115 deselected** (+45 tests vs 2,463).
+- Frontend: `bun run check` 0 errors/warnings; `bun run build` success; Playwright
+  **276 collected, 267 passed, 9 skipped** (+4 tests vs 272/263/9).
+- CSS computed-style baseline unchanged and passing; contract suite/fixtures: only the
+  intentional `experiments_config_malformed` 500→422 change.
+- Pre-existing Pyright diagnostics in untouched files (`scripts/*`,
+  `src/evals/synthetic/generator.py`, `src/evals/pydantic_ai_judge.py`,
+  `src/evals/metrics/medical.py`, `src/evals/assessment/orchestrator.py`, etc.) remain
+  unchanged since before the baseline; repo gates are clean.
