@@ -48,6 +48,7 @@
 	let includePipelineForSession = $state(true);
 	let messagesContainer: HTMLDivElement | undefined = $state();
 	let copiedIndex: number | null = $state(null);
+	let copyFailedIndex: number | null = $state(null);
 	let sourcePanelTabs: Record<number, 'citations' | 'distribution'> = $state({});
 	let healthStatus: HealthResponse | null = $state(null);
 	let operationalNotice = $state('');
@@ -339,7 +340,14 @@
 	}
 
 	async function copyMessage(content: string, index: number) {
-		await navigator.clipboard.writeText(content);
+		copyFailedIndex = null;
+		try {
+			await navigator.clipboard.writeText(content);
+		} catch {
+			copyFailedIndex = index;
+			setTimeout(() => { copyFailedIndex = null; }, 2000);
+			return;
+		}
 		copiedIndex = index;
 		setTimeout(() => { copiedIndex = null; }, 2000);
 	}
@@ -502,6 +510,9 @@
 							>
 								{copiedIndex === index ? '✓ Copied' : 'Copy'}
 							</button>
+							{#if copyFailedIndex === index}
+								<span class="copy-status" role="status">Copy failed</span>
+							{/if}
 						{/if}
 					</div>
 					<div class="content">
@@ -1121,6 +1132,12 @@
 
 	.copy-btn:hover {
 		background: var(--surface-subtle);
+	}
+
+	.copy-status {
+		padding: 0.2rem 0.5rem;
+		color: var(--rust);
+		font-size: 0.72rem;
 	}
 
 	.typing-indicator {

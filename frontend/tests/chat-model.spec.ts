@@ -607,6 +607,59 @@ test.describe('chat page pinned behaviors', () => {
 		await expect(page.locator('div.error')).toHaveCount(0);
 	});
 
+	test('copy message denial reports Copy failed without an unhandled rejection', async ({
+		page
+	}) => {
+		await mockChatPage(page);
+		await page.goto('/ask');
+		await sendQuestion(page, 'Deny copy with feedback');
+
+		const assistant = page.locator('.message.assistant').last();
+		await expect(assistant).toContainText(ASSISTANT_MESSAGE);
+		await page.evaluate(() => {
+			const holder = window as typeof window & {
+				__clipboardDenied?: boolean;
+				__unhandledRejections?: unknown[];
+			};
+			holder.__clipboardDenied = false;
+			holder.__unhandledRejections = [];
+			window.addEventListener('unhandledrejection', (event) => {
+				holder.__unhandledRejections?.push(event.reason);
+			});
+			Object.defineProperty(navigator, 'clipboard', {
+				configurable: true,
+				value: {
+					writeText: () => {
+						holder.__clipboardDenied = true;
+						return Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+					}
+				}
+			});
+		});
+
+		const copyButton = assistant.locator('.copy-btn');
+		await copyButton.click();
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					Boolean((window as typeof window & { __clipboardDenied?: boolean }).__clipboardDenied)
+				)
+			)
+			.toBe(true);
+		await expect(copyButton).toHaveText('Copy');
+		const failureStatus = assistant.locator('.copy-status[role="status"]');
+		await expect(failureStatus).toHaveText('Copy failed');
+		await expect(failureStatus).toBeVisible();
+		await page.waitForTimeout(100);
+		const unhandledRejections = await page.evaluate(
+			() =>
+				(window as typeof window & { __unhandledRejections?: unknown[] }).__unhandledRejections
+					?.length ?? 0
+		);
+		expect(unhandledRejections).toBe(0);
+		await expect(page.locator('div.error')).toHaveCount(0);
+	});
+
 	test('malformed frames retain partial output and surface the EOF error', async ({ page }) => {
 		await mockChatPage(page, ['not-json', { content: 'Partial answer', done: false }]);
 		await page.goto('/ask');
