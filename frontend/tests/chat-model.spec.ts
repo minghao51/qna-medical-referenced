@@ -696,6 +696,62 @@ test.describe('chat page pinned behaviors', () => {
 		await expect(copyButton).toHaveText('Copy', { timeout: 500 });
 	});
 
+	test('superseded clipboard result is ignored out of order', async ({ page }) => {
+		await mockChatPage(page);
+		await page.goto('/ask');
+		await sendQuestion(page, 'Copy status out of order');
+
+		const assistant = page.locator('.message.assistant').last();
+		await expect(assistant).toContainText(ASSISTANT_MESSAGE);
+		await page.evaluate(() => {
+			const holder = window as typeof window & {
+				__copySettlers?: Array<{ resolve: () => void; reject: (reason: unknown) => void }>;
+			};
+			holder.__copySettlers = [];
+			Object.defineProperty(navigator, 'clipboard', {
+				configurable: true,
+				value: {
+					writeText: () =>
+						new Promise<void>((resolve, reject) => {
+							holder.__copySettlers?.push({ resolve, reject });
+						})
+				}
+			});
+		});
+
+		const copyButton = assistant.locator('.copy-btn');
+		const failureStatus = assistant.locator('.copy-status[role="status"]');
+		await copyButton.click();
+		await copyButton.click();
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						(window as typeof window & { __copySettlers?: unknown[] }).__copySettlers?.length ??
+						0
+				)
+			)
+			.toBe(2);
+
+		await page.evaluate(() => {
+			const settlers = (window as typeof window & {
+				__copySettlers?: Array<{ resolve: () => void }>;
+			}).__copySettlers;
+			settlers?.[1]?.resolve();
+		});
+		await expect(copyButton).toHaveText('✓ Copied', { timeout: 500 });
+
+		await page.evaluate(() => {
+			const settlers = (window as typeof window & {
+				__copySettlers?: Array<{ reject: (reason: unknown) => void }>;
+			}).__copySettlers;
+			settlers?.[0]?.reject(new DOMException('Permission denied', 'NotAllowedError'));
+		});
+		await page.waitForTimeout(100);
+		await expect(copyButton).toHaveText('✓ Copied');
+		expect(await failureStatus.count()).toBe(0);
+	});
+
 	test('malformed frames retain partial output and surface the EOF error', async ({ page }) => {
 		await mockChatPage(page, ['not-json', { content: 'Partial answer', done: false }]);
 		await page.goto('/ask');
