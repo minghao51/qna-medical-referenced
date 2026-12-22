@@ -45,6 +45,31 @@ def test_final_component_symlink_at_resolved_path_is_rejected(monkeypatch, tmp_p
     assert result == BoundedRead(data=None, problem="missing")
 
 
+def test_resolved_root_ancestor_symlink_is_rejected(monkeypatch, tmp_path):
+    real_root = tmp_path / "real_root"
+    real_root.mkdir()
+    (real_root / "data.bin").write_bytes(b"payload")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real_root)
+    requested = tmp_path / "requested.bin"
+    root = tmp_path / "root"
+
+    original_resolve = Path.resolve
+
+    def fake_resolve(self, *args, **kwargs):
+        if self == requested:
+            return alias / "data.bin"
+        if self == root:
+            return alias
+        return original_resolve(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+
+    result = read_confined_bytes(requested, root=root, max_bytes=64)
+
+    assert result == BoundedRead(data=None, problem="missing")
+
+
 def test_intermediate_component_symlink_at_resolved_path_is_rejected(monkeypatch, tmp_path):
     root = tmp_path / "root"
     root.mkdir()

@@ -40,7 +40,13 @@ def _open_confined_regular_file(resolved: Path, root_resolved: Path) -> int | No
     dir_fd: int | None = None
     file_fd: int | None = None
     try:
-        dir_fd = os.open(root_resolved, directory_flags)
+        anchor = Path(root_resolved.anchor or os.sep)
+        dir_fd = os.open(anchor, directory_flags)
+        for part in root_resolved.relative_to(anchor).parts:
+            next_fd = os.open(part, directory_flags, dir_fd=dir_fd)
+            old_fd = dir_fd
+            dir_fd = next_fd
+            os.close(old_fd)
         for part in parts[:-1]:
             next_fd = os.open(part, directory_flags, dir_fd=dir_fd)
             old_fd = dir_fd
