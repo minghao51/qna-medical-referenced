@@ -65,6 +65,11 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from src.config import settings
+from src.config.effective_roles import (
+    configured_pydantic_ai_base_url,
+    configured_pydantic_ai_model,
+    credential_secret_value,
+)
 from src.infra.llm.conversation_context import get_conversation_id, opaque_session_id
 from src.infra.llm.prompts import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.infra.telemetry import (
@@ -139,7 +144,7 @@ class PydanticAIClient:
         timeout_seconds: float | None = None,
         raw_prompt: bool = False,
     ):
-        resolved_model = model if model is not None else settings.llm.pydantic_ai_model
+        resolved_model = model if model is not None else configured_pydantic_ai_model(settings)
         if not isinstance(resolved_model, str) or not resolved_model.strip():
             raise ValueError("LLM model must be a non-empty identifier when provided")
         self.model = resolved_model
@@ -185,8 +190,8 @@ class PydanticAIClient:
         # zero so the adapter loop is the only bounded retry layer (see module
         # docstring); the SDK wraps the owned httpx client without closing it.
         self._openai_client = AsyncOpenAI(
-            base_url=settings.llm.pydantic_ai_base_url,
-            api_key=settings.llm.pydantic_ai_api_key.get_secret_value(),
+            base_url=configured_pydantic_ai_base_url(settings),
+            api_key=credential_secret_value(settings, "pydantic-ai"),
             http_client=self._http_client,
             max_retries=0,
             timeout=self._timeout,

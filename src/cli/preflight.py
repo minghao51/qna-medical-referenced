@@ -6,6 +6,7 @@ import argparse
 import importlib.util
 import json
 import sys
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -29,21 +30,32 @@ def _load_settings() -> Any:
     return module.settings
 
 
-_PROVIDER_CREDENTIALS = {
-    "qwen": "APP__LLM__DASHSCOPE_API_KEY",
-    "gemini": "APP__LLM__GEMINI_API_KEY",
-    "litellm": "APP__LLM__OPENROUTER_API_KEY",
-    "pydantic-ai": "APP__LLM__PYDANTIC_AI_API_KEY",
-}
+_EFFECTIVE_ROLES_MODULE = "_qna_preflight_effective_roles"
+
+
+def _load_effective_roles() -> Any:
+    """Load the pure effective-roles resolver without config package directory creation."""
+    if sys.modules.get("src.config") is not None:
+        return import_module("src.config.effective_roles")
+    loaded = sys.modules.get(_EFFECTIVE_ROLES_MODULE)
+    if loaded is not None:
+        return loaded
+    roles_path = PROJECT_ROOT / "src" / "config" / "effective_roles.py"
+    spec = importlib.util.spec_from_file_location(_EFFECTIVE_ROLES_MODULE, roles_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Unable to load effective roles resolver for preflight")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[_EFFECTIVE_ROLES_MODULE] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_effective_roles = _load_effective_roles()
+_PROVIDER_CREDENTIALS = dict(_effective_roles.CREDENTIAL_SETTINGS)
 # Judge-only providers use the same credential map; generation is supported here
 # because the running app serves OpenCode Go text/stream generation.
 _JUDGE_PROVIDER_CREDENTIALS = dict(_PROVIDER_CREDENTIALS)
-_PROVIDER_MODELS = {
-    "qwen": "model_name",
-    "gemini": "gemini_model_name",
-    "litellm": "litellm_model",
-    "pydantic-ai": "pydantic_ai_model",
-}
+_PROVIDER_MODELS = dict(_effective_roles.GENERATION_MODEL_FIELDS)
 _OPTIONAL_PACKAGES = {
     "evaluation": "deepeval",
     "chunkers": "chonkie",
@@ -59,26 +71,12 @@ def _secret_value(value: Any) -> str:
 
 
 def _provider_model(config: Any, provider: str) -> str | None:
-    if provider == "litellm":
-        value = config.llm.litellm_model or config.llm.openrouter_model
-    else:
-        field = _PROVIDER_MODELS.get(provider)
-        value = getattr(config.llm, field) if field else None
+    value = _effective_roles.configured_generation_model(config, provider)
     return value if isinstance(value, str) else None
 
 
 def _credential_ready(config: Any, provider: str) -> bool:
-    if provider == "qwen":
-        value = config.llm.dashscope_api_key
-    elif provider == "gemini":
-        value = config.llm.gemini_api_key
-    elif provider == "litellm":
-        value = config.llm.openrouter_api_key
-    elif provider == "pydantic-ai":
-        value = config.llm.pydantic_ai_api_key
-    else:
-        return False
-    return bool(_secret_value(value).strip())
+    return bool(_effective_roles.credential_configured(config, provider))
 
 
 def _api_credentials_ready(config: Any, is_development: bool) -> tuple[bool, bool]:
@@ -144,25 +142,28 @@ def build_preflight_report(
             config = _load_settings()
         except Exception:
             return {"ok": False, "errors": ["configuration_load_failed"]}
+        assert config is not None
     errors: list[str] = []
     credential_requirements: dict[str, set[str]] = {}
 
     def require_credential(name: str, role: str) -> None:
         credential_requirements.setdefault(name, set()).add(role)
 
-    generation_provider = str(config.llm.provider)
-    generation_credential = _PROVIDER_CREDENTIALS.get(generation_provider)
+    generation_provider = str(_effective_roles.select_generation_provider(config))
+    generation_credential = _effective_roles.credential_setting_name(generation_provider)
     generation_model = _provider_model(config, generation_provider)
     if generation_credential is None:
         errors.append("unsupported_generation_provider")
     else:
         require_credential(generation_credential, "generation")
 
-    embedding_credential = _PROVIDER_CREDENTIALS["qwen"]
+    embedding_credential = _effective_roles.credential_setting_name(
+        _effective_roles.EMBEDDING_PROVIDER
+    )
     require_credential(embedding_credential, "embedding")
 
-    judge_provider = str(config.llm.judge_provider or generation_provider)
-    judge_credential = _JUDGE_PROVIDER_CREDENTIALS.get(judge_provider)
+    judge_provider = str(_effective_roles.select_judge_provider(config, falsy_inherits=True))
+    judge_credential = _effective_roles.credential_setting_name(judge_provider)
     if judge_credential is None:
         errors.append("unsupported_judge_provider")
 
@@ -218,14 +219,7 @@ def build_preflight_report(
         elif name == "APP__API__API_KEYS_JSON":
             ready = auth_json_ready
         else:
-            provider = next(
-                (
-                    provider
-                    for provider, setting in _PROVIDER_CREDENTIALS.items()
-                    if setting == name
-                ),
-                "",
-            )
+            provider = _effective_roles.provider_for_credential_setting(name) or ""
             ready = _credential_ready(config, provider)
         credentials[name] = {
             "ready": ready,
@@ -260,18 +254,7 @@ def build_preflight_report(
                 "required_by": ["api_auth"],
             }
 
-    judge_model_suffix = {
-        "qwen": "",
-        "gemini": "_gemini",
-        "litellm": "_litellm",
-        "pydantic-ai": "_pydantic_ai",
-    }.get(judge_provider)
-    judge_models = None
-    if judge_model_suffix is not None:
-        judge_models = {
-            "light": getattr(config.llm, f"judge_model_light{judge_model_suffix}"),
-            "heavy": getattr(config.llm, f"judge_model_heavy{judge_model_suffix}"),
-        }
+    judge_models = _effective_roles.configured_judge_models(config, judge_provider)
 
     if judge_credential:
         credentials.setdefault(
@@ -314,19 +297,19 @@ def build_preflight_report(
                 "required_for_serving": False,
             },
             "embedding": {
-                "provider": "qwen",
-                "model": config.llm.embedding_model,
+                "provider": _effective_roles.EMBEDDING_PROVIDER,
+                "model": _effective_roles.configured_embedding_model(config),
                 "dimensions": 768,
                 "credential_name": embedding_credential,
-                "credential_ready": _credential_ready(config, "qwen"),
+                "credential_ready": _credential_ready(config, _effective_roles.EMBEDDING_PROVIDER),
             },
             "index_time_qwen": {
-                "provider": "qwen",
-                "model": config.llm.model_name,
+                "provider": _effective_roles.ENRICHMENT_PROVIDER,
+                "model": _effective_roles.configured_enrichment_model(config),
                 "configured_features": index_features,
                 "selected_for_next_build": index_time_selected,
                 "credential_name": embedding_credential,
-                "credential_ready": _credential_ready(config, "qwen"),
+                "credential_ready": _credential_ready(config, _effective_roles.ENRICHMENT_PROVIDER),
             },
         },
         "credentials": credentials,

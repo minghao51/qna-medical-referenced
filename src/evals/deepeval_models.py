@@ -10,13 +10,32 @@ import asyncio
 import importlib.util
 import math
 import os
-import re
-from typing import TYPE_CHECKING, Any, Literal
-from urllib.parse import urlsplit
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import httpx
 from openai import DEFAULT_MAX_RETRIES, AsyncOpenAI, OpenAI
 
+from src.config.effective_roles import (
+    SUPPORTED_PROVIDERS,
+    SUPPORTED_TASKS,
+    credential_info,
+    credential_secret_value,
+    credential_setting_name,
+    effective_judge_model,
+    resolve_effective_roles,
+    resolve_generation_role,
+    safe_model_name,
+    validate_effective_role_request,
+)
+from src.config.effective_roles import (
+    resolve_judge_provider as _resolve_judge_provider,
+)
+from src.config.effective_roles import (
+    safe_pydantic_ai_endpoint as _resolver_safe_pydantic_ai_endpoint,
+)
+from src.config.effective_roles import (
+    safe_qwen_endpoint as _resolver_safe_qwen_endpoint,
+)
 from src.config.settings import settings
 from src.infra.usage import usage_call
 
@@ -39,9 +58,9 @@ if TYPE_CHECKING:
 
 JudgeProvider = Literal["qwen", "gemini", "litellm", "pydantic-ai"]
 
-_SUPPORTED_PROVIDERS = ("qwen", "gemini", "litellm", "pydantic-ai")
-_SUPPORTED_TASKS = ("generation", "judge", "retrieval", "answer_eval", "index_build")
-_MODEL_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/+-]{0,199}\Z")
+_SUPPORTED_PROVIDERS = SUPPORTED_PROVIDERS
+_SUPPORTED_TASKS = SUPPORTED_TASKS
+
 _GENERATION_TIMEOUT_SECONDS = 30.0
 _GENERATION_TEMPERATURE = 0.7
 _GENERATION_MAX_TOKENS = 2048
@@ -82,87 +101,27 @@ def _judge_parameters() -> tuple[float, int, float]:
 
 
 def _safe_model_name(value: str) -> str:
-    if (
-        not isinstance(value, str)
-        or "://" in value
-        or "@" in value
-        or not _MODEL_ID_PATTERN.fullmatch(value)
-    ):
-        raise ValueError("Configured model identifier is not a safe supported model name.")
-    return value
+    return safe_model_name(value)
 
 
 def _safe_qwen_endpoint() -> str:
     """Return only known DashScope routes (legacy + workspace MaaS), never arbitrary URL parts."""
-    try:
-        parsed = urlsplit(settings.llm.qwen_base_url)
-        host = (parsed.hostname or "").lower()
-        path = parsed.path
-        # Workspace-scoped Alibaba MaaS hosts keep the <workspace-id>.<region> shape:
-        # a non-empty prefix is required, so the bare suffix host is rejected.
-        host_allowed = host in {
-            "dashscope-us.aliyuncs.com",
-            "dashscope-intl.aliyuncs.com",
-        } or (host.endswith(".maas.aliyuncs.com") and bool(host[: -len(".maas.aliyuncs.com")]))
-        if (
-            parsed.scheme == "https"
-            and parsed.username is None
-            and parsed.password is None
-            and parsed.port is None
-            and "?" not in settings.llm.qwen_base_url
-            and "#" not in settings.llm.qwen_base_url
-            and path in {"/compatible-mode/v1", "/compatible-mode/v1/"}
-            and host_allowed
-        ):
-            return f"https://{host}/compatible-mode/v1"
-    except ValueError:
-        pass
-    raise ValueError("Configured Qwen endpoint is not a supported DashScope route.")
+    return _resolver_safe_qwen_endpoint(settings)
 
 
 def _credential(provider: JudgeProvider) -> tuple[str, bool]:
-    if provider == "qwen":
-        setting_name, value = "APP__LLM__DASHSCOPE_API_KEY", settings.llm.dashscope_api_key
-    elif provider == "gemini":
-        setting_name, value = "APP__LLM__GEMINI_API_KEY", settings.llm.gemini_api_key
-    elif provider == "pydantic-ai":
-        setting_name, value = "APP__LLM__PYDANTIC_AI_API_KEY", settings.llm.pydantic_ai_api_key
-    else:
-        setting_name, value = "APP__LLM__OPENROUTER_API_KEY", settings.llm.openrouter_api_key
-    return setting_name, bool(value.get_secret_value().strip())
+    credential_provider = provider if credential_setting_name(provider) is not None else "litellm"
+    credential = credential_info(settings, credential_provider)
+    return credential.setting_name, credential.configured
 
 
 def _judge_model_name(provider: JudgeProvider, tier: str) -> str:
-    if provider == "qwen":
-        model_name = getattr(settings.llm, f"judge_model_{tier}")
-    else:
-        suffix = "pydantic_ai" if provider == "pydantic-ai" else provider
-        model_name = getattr(settings.llm, f"judge_model_{tier}_{suffix}")
-    if provider == "litellm" and not model_name.startswith("openrouter/"):
-        model_name = f"openrouter/{model_name}"
-    return _safe_model_name(model_name)
+    return effective_judge_model(settings, provider, tier)
 
 
 def _safe_pydantic_ai_endpoint() -> str:
     """Return the configured OpenCode Go route only when it is a plain HTTPS /v1 URL."""
-    try:
-        parsed = urlsplit(settings.llm.pydantic_ai_base_url)
-        host = (parsed.hostname or "").lower()
-        path = parsed.path.rstrip("/")
-        if (
-            parsed.scheme == "https"
-            and host
-            and parsed.username is None
-            and parsed.password is None
-            and parsed.port is None
-            and not parsed.query
-            and not parsed.fragment
-            and path.endswith("/v1")
-        ):
-            return f"https://{host}{path}"
-    except ValueError:
-        pass
-    raise ValueError("Configured Pydantic AI endpoint is not a supported HTTPS /v1 route.")
+    return _resolver_safe_pydantic_ai_endpoint(settings)
 
 
 def _raise_cleanup_errors(label: str, errors: list[BaseException]) -> None:
@@ -191,7 +150,7 @@ class QwenModel(DeepEvalBaseLLM):
         self.model = self
         self.temperature, self.max_tokens, self.timeout_seconds = _judge_parameters()
         _safe_qwen_endpoint()
-        api_key = settings.llm.dashscope_api_key.get_secret_value()
+        api_key = credential_secret_value(settings, "qwen")
         self.client = OpenAI(
             api_key=api_key,
             base_url=settings.llm.qwen_base_url,
@@ -277,7 +236,7 @@ class LiteLLMJudgeModel(DeepEvalBaseLLM):
         self.model_name = _safe_model_name(model)
         self.name = self.model_name
         self.model = self
-        self._api_key = settings.llm.openrouter_api_key.get_secret_value()
+        self._api_key = credential_secret_value(settings, "litellm")
         self.temperature, self.max_tokens, self.timeout_seconds = _judge_parameters()
 
     def load_model(self) -> LiteLLMJudgeModel:
@@ -364,7 +323,7 @@ class GeminiJudgeModel(DeepEvalBaseLLM):
         self.temperature, self.max_tokens, self.timeout_seconds = _judge_parameters()
         self._owned_async_http_client = httpx.AsyncClient(follow_redirects=True)
         self.client = genai.Client(
-            api_key=settings.llm.gemini_api_key.get_secret_value(),
+            api_key=credential_secret_value(settings, "gemini"),
             http_options=types.HttpOptions(
                 httpx_async_client=self._owned_async_http_client,
                 timeout=int(self.timeout_seconds * 1000),
@@ -456,23 +415,7 @@ class GeminiJudgeModel(DeepEvalBaseLLM):
 
 def resolve_judge_provider() -> JudgeProvider:
     """Resolve the selected judge provider, inheriting the generator for legacy config."""
-    provider = (
-        settings.llm.provider
-        if settings.llm.judge_provider is None
-        else settings.llm.judge_provider
-    )
-    if provider == "qwen":
-        return "qwen"
-    if provider == "gemini":
-        return "gemini"
-    if provider == "litellm":
-        return "litellm"
-    if provider == "pydantic-ai":
-        return "pydantic-ai"
-    raise ValueError(
-        "Unsupported judge provider; supported providers are qwen, gemini, litellm, and "
-        "pydantic-ai."
-    )
+    return _resolve_judge_provider(settings)
 
 
 def _require_judge_credential(provider: JudgeProvider) -> None:
@@ -514,28 +457,13 @@ def get_heavy_model() -> QwenModel | LiteLLMJudgeModel | GeminiJudgeModel | Pyda
 def _generation_details(
     provider_override: str | None = None, model_override: str | None = None
 ) -> tuple[Literal["qwen", "gemini", "litellm", "pydantic-ai"], str, str]:
-    provider = settings.llm.provider if provider_override is None else provider_override
-    if provider == "qwen":
-        model = settings.llm.model_name if model_override is None else model_override
-        return "qwen", _safe_model_name(model), _safe_qwen_endpoint()
-    if provider == "gemini":
-        model = settings.llm.gemini_model_name if model_override is None else model_override
-        return "gemini", _safe_model_name(model), "google-genai"
-    if provider == "litellm":
-        model = (
-            settings.llm.litellm_model or f"openrouter/{settings.llm.openrouter_model}"
-            if model_override is None
-            else model_override
-        )
-        safe_model = _safe_model_name(model)
-        endpoint = "openrouter" if safe_model.startswith("openrouter/") else "litellm"
-        return "litellm", safe_model, endpoint
-    if provider == "pydantic-ai":
-        model = settings.llm.pydantic_ai_model if model_override is None else model_override
-        return "pydantic-ai", _safe_model_name(model), _safe_pydantic_ai_endpoint()
-    raise ValueError(
-        "Unsupported generation provider; supported providers are qwen, gemini, litellm, "
-        "and pydantic-ai."
+    role = resolve_generation_role(
+        settings, provider_override=provider_override, model_override=model_override
+    )
+    return (
+        cast(Literal["qwen", "gemini", "litellm", "pydantic-ai"], role.provider),
+        cast(str, role.effective_model),
+        role.endpoint,
     )
 
 
@@ -545,7 +473,7 @@ def _effective_embedder_config() -> tuple[str, int]:
     config = get_vector_store_runtime_config()
     model = config.get("embedding_model", settings.llm.embedding_model)
     batch_size = config.get("embedding_batch_size", settings.llm.embedding_batch_size)
-    return _safe_model_name(model), int(batch_size)
+    return safe_model_name(model), int(batch_size)
 
 
 def _effective_enrichment_config() -> dict[str, Any]:
@@ -592,18 +520,13 @@ def effective_roles(
     Supported task names describe existing execution paths only. Unimplemented
     adapters and harnesses fail instead of being recorded as effective.
     """
-    if implementation != "existing":
-        raise ValueError("Unsupported generation implementation; only 'existing' is available.")
-    if harness != "deterministic_rag":
-        raise ValueError("Unsupported chat harness; only 'deterministic_rag' is available.")
-    if task not in _SUPPORTED_TASKS:
-        raise ValueError(
-            f"Unsupported role task; supported tasks are {', '.join(_SUPPORTED_TASKS)}."
-        )
-    if task != "generation" and (generator_provider is not None or generator_model is not None):
-        raise ValueError(
-            "Unsupported generator override; explicit overrides are only valid for generation."
-        )
+    validate_effective_role_request(
+        task=task,
+        implementation=implementation,
+        harness=harness,
+        generator_provider=generator_provider,
+        generator_model=generator_model,
+    )
 
     enrichment_config = _effective_enrichment_config() if task == "index_build" else {}
     enrichment_enabled = any(
@@ -614,143 +537,141 @@ def effective_roles(
             "chunk_summaries_enabled",
         )
     )
-    task_roles = {
-        "generation": {"generator"},
-        "judge": {"judge"},
-        "retrieval": {"embedder"},
-        "answer_eval": {"generator", "judge", "embedder"},
-        "index_build": {"embedder"} | ({"enrichment"} if enrichment_enabled else set()),
-    }[task]
     generation_attempts = max(1, int(settings.retry.max_retries))
+    embedder_config: tuple[str, int] | None = None
+
+    def _load_embedding_model() -> str:
+        nonlocal embedder_config
+        embedder_config = _effective_embedder_config()
+        return embedder_config[0]
+
+    embedding_loader = (
+        _load_embedding_model if task in {"retrieval", "answer_eval", "index_build"} else None
+    )
+    snapshot = resolve_effective_roles(
+        settings,
+        task=task,
+        implementation=implementation,
+        harness=harness,
+        generator_provider=generator_provider,
+        generator_model=generator_model,
+        embedding_model_loader=embedding_loader,
+        enrichment_enabled=enrichment_enabled,
+    )
+
     roles: dict[str, Any] = {
         "generator": {"status": "not_required"},
         "judge": {"status": "not_required"},
         "embedder": {"status": "not_required"},
         "enrichment": {"status": "not_required"},
     }
-    credentials: dict[str, dict[str, Any]] = {}
-    required_credentials: list[str] = []
 
-    if "generator" in task_roles:
-        provider, model, endpoint = _generation_details(generator_provider, generator_model)
-        setting_name, configured = _credential(provider)
-        credentials["generator"] = {
-            "setting": setting_name,
-            "configured": configured,
-            "required": True,
-        }
+    if snapshot.generation is not None:
+        generation_role = snapshot.generation
+        generation_credential = generation_role.credential
         roles["generator"] = {
-            "provider": provider,
-            "model": model,
-            "endpoint": endpoint,
+            "provider": generation_role.provider,
+            "model": generation_role.effective_model,
+            "endpoint": generation_role.endpoint,
             "temperature": _GENERATION_TEMPERATURE,
             "max_tokens": _GENERATION_MAX_TOKENS,
             "timeout_seconds": _GENERATION_TIMEOUT_SECONDS,
             "retry_attempts": generation_attempts,
             "sdk_retries": 0,
             "retry_delay_seconds": max(0.0, settings.retry.retry_delay),
-            "credential": credentials["generator"],
+            "credential": {
+                "setting": generation_credential.setting_name,
+                "configured": generation_credential.configured,
+                "required": True,
+            },
         }
-        if not configured:
-            required_credentials.append(setting_name)
 
-    if "judge" in task_roles:
-        judge_provider = resolve_judge_provider()
-        setting_name, configured = _credential(judge_provider)
+    if snapshot.judge is not None:
+        judge_role = snapshot.judge
+        judge_credential = judge_role.credential
         temperature, max_tokens, timeout_seconds = _judge_parameters()
-        credentials["judge"] = {
-            "setting": setting_name,
-            "configured": configured,
-            "required": True,
-        }
-        endpoint = {
-            "qwen": _safe_qwen_endpoint(),
-            "gemini": "google-genai",
-            "litellm": "openrouter",
-            "pydantic-ai": _safe_pydantic_ai_endpoint(),
-        }[judge_provider]
         roles["judge"] = {
-            "provider": judge_provider,
-            "light_model": _judge_model_name(judge_provider, "light"),
-            "heavy_model": _judge_model_name(judge_provider, "heavy"),
-            "endpoint": endpoint,
+            "provider": judge_role.provider,
+            "light_model": judge_role.light_model,
+            "heavy_model": judge_role.heavy_model,
+            "endpoint": judge_role.endpoint,
             "temperature": temperature,
             "max_tokens": max_tokens,
             "max_tokens_parameter": (
                 "max_completion_tokens"
-                if judge_provider == "pydantic-ai"
-                else ("max_output_tokens" if judge_provider == "gemini" else "max_tokens")
+                if judge_role.provider == "pydantic-ai"
+                else ("max_output_tokens" if judge_role.provider == "gemini" else "max_tokens")
             ),
             "timeout_seconds": timeout_seconds,
             # The adapter owns its own settings.retry-bounded loop, so one direct
             # call can reach the wire more than once; other wrappers call once.
-            "request_attempts": generation_attempts if judge_provider == "pydantic-ai" else 1,
+            "request_attempts": generation_attempts if judge_role.provider == "pydantic-ai" else 1,
             "sdk_retries": 0,
             "outer_metric_max_attempts": 2,
             "retry_scope": (
                 "adapter settings.retry loop per direct model call; "
                 "outer metric retries are separate"
-                if judge_provider == "pydantic-ai"
+                if judge_role.provider == "pydantic-ai"
                 else "one direct model call; outer metric retries are separate"
             ),
             "rubric": {
                 "source": _MEDICAL_RUBRIC_SOURCE,
                 "metric_keys": list(_MEDICAL_RUBRIC_METRICS),
             },
-            "credential": credentials["judge"],
+            "credential": {
+                "setting": judge_credential.setting_name,
+                "configured": judge_credential.configured,
+                "required": True,
+            },
         }
-        if not configured:
-            required_credentials.append(setting_name)
 
-    qwen_endpoint = _safe_qwen_endpoint() if task_roles & {"embedder", "enrichment"} else None
     if task == "index_build" and not enrichment_enabled:
+        disabled_enrichment = snapshot.enrichment
+        assert disabled_enrichment is not None
+        disabled_credential = disabled_enrichment.credential
         roles["enrichment"] = {
-            "provider": "qwen",
-            "model": _safe_model_name(settings.llm.model_name),
-            "endpoint": qwen_endpoint,
+            "provider": disabled_enrichment.provider,
+            "model": disabled_enrichment.effective_model,
+            "endpoint": disabled_enrichment.endpoint,
             "enabled": False,
             **enrichment_config,
             "credential": {
-                "setting": "APP__LLM__DASHSCOPE_API_KEY",
-                "configured": _credential("qwen")[1],
+                "setting": disabled_credential.setting_name,
+                "configured": disabled_credential.configured,
                 "required": False,
             },
         }
-    if "embedder" in task_roles:
-        embedder_model, embedding_batch_size = _effective_embedder_config()
-        setting_name, configured = _credential("qwen")
-        credentials["embedder"] = {
-            "setting": setting_name,
-            "configured": configured,
-            "required": True,
-        }
+
+    if snapshot.embedding is not None:
+        embedding_role = snapshot.embedding
+        embedding_credential = embedding_role.credential
+        assert embedder_config is not None
         roles["embedder"] = {
-            "provider": "qwen",
-            "model": embedder_model,
-            "endpoint": qwen_endpoint,
+            "provider": embedding_role.provider,
+            "model": embedding_role.effective_model,
+            "endpoint": embedding_role.endpoint,
             "dimensions": _EMBEDDING_DIMENSIONS,
-            "batch_size": embedding_batch_size,
+            "batch_size": embedder_config[1],
             "timeout_seconds": _EMBEDDING_TIMEOUT_SECONDS,
             "retry_attempts": generation_attempts,
             "retry_delay_seconds": max(0.0, settings.retry.retry_delay),
             "sdk_retries_per_attempt": DEFAULT_MAX_RETRIES,
             "maximum_wire_attempts": generation_attempts * (DEFAULT_MAX_RETRIES + 1),
-            "credential": credentials["embedder"],
+            "credential": {
+                "setting": embedding_credential.setting_name,
+                "configured": embedding_credential.configured,
+                "required": True,
+            },
         }
-        if not configured:
-            required_credentials.append(setting_name)
 
-    if "enrichment" in task_roles:
-        setting_name, configured = _credential("qwen")
-        credentials["enrichment"] = {
-            "setting": setting_name,
-            "configured": configured,
-            "required": True,
-        }
+    if task == "index_build" and enrichment_enabled:
+        enabled_enrichment = snapshot.enrichment
+        assert enabled_enrichment is not None
+        enabled_credential = enabled_enrichment.credential
         roles["enrichment"] = {
-            "provider": "qwen",
-            "model": _safe_model_name(settings.llm.model_name),
-            "endpoint": qwen_endpoint,
+            "provider": enabled_enrichment.provider,
+            "model": enabled_enrichment.effective_model,
+            "endpoint": enabled_enrichment.endpoint,
             "enabled": True,
             **enrichment_config,
             "temperature": _GENERATION_TEMPERATURE,
@@ -759,11 +680,14 @@ def effective_roles(
             "retry_attempts": generation_attempts,
             "sdk_retries": 0,
             "retry_delay_seconds": max(0.0, settings.retry.retry_delay),
-            "credential": credentials["enrichment"],
+            "credential": {
+                "setting": enabled_credential.setting_name,
+                "configured": enabled_credential.configured,
+                "required": True,
+            },
         }
-        if not configured and setting_name not in required_credentials:
-            required_credentials.append(setting_name)
 
+    required_credentials = list(snapshot.required_credentials)
     needs_deepeval = task in {"judge", "answer_eval"}
     try:
         deepeval_available = importlib.util.find_spec("deepeval") is not None

@@ -12,6 +12,13 @@ from typing import Any
 
 from src.config import settings
 from src.config.context import get_runtime_state
+from src.config.effective_roles import (
+    ENRICHMENT_PROVIDER,
+    configured_embedding_model,
+    configured_enrichment_model,
+    resolved_generation_model,
+    select_generation_provider,
+)
 from src.rag import get_runtime_retrieval_config
 
 
@@ -20,17 +27,10 @@ def get_runtime_config_view(*, llm_client: Any = None) -> dict[str, Any]:
     state = get_runtime_state()
     retrieval_cfg = get_runtime_retrieval_config()
     features = state.indexing_features
-    provider = settings.llm.provider
+    provider = select_generation_provider(settings)
     model = getattr(llm_client, "model", None)
     if not isinstance(model, str):
-        if provider == "gemini":
-            model = settings.llm.gemini_model_name
-        elif provider == "litellm":
-            model = settings.llm.litellm_model or f"openrouter/{settings.llm.openrouter_model}"
-        elif provider == "pydantic-ai":
-            model = settings.llm.pydantic_ai_model
-        else:
-            model = settings.llm.model_name
+        model = resolved_generation_model(settings, provider, fallback_field="model_name")
 
     return {
         "retrieval": {
@@ -71,13 +71,13 @@ def get_runtime_config_view(*, llm_client: Any = None) -> dict[str, Any]:
             "enable_chunk_summaries": bool(
                 features.get("enable_chunk_summaries", settings.enrichment.enable_chunk_summaries)
             ),
-            "provider": "qwen",
-            "model_name": settings.llm.model_name,
+            "provider": ENRICHMENT_PROVIDER,
+            "model_name": configured_enrichment_model(settings),
         },
         "llm": {
             "provider": provider,
             "model_name": model,
-            "embedding_model": settings.llm.embedding_model,
+            "embedding_model": configured_embedding_model(settings),
         },
         "production_profile": state.production_profile,
         "configured_production_profile": settings.production.production_profile,

@@ -19,6 +19,13 @@ from uuid import uuid4
 import anyio
 
 from src.config import settings
+from src.config.effective_roles import (
+    credential_configured,
+    credential_field_name,
+    credential_setting_name,
+    resolve_judge_provider,
+    select_generation_provider,
+)
 from src.evals.artifacts import atomic_write_text, to_serializable
 from src.evals.metrics import mean
 from src.infra.telemetry import (
@@ -596,21 +603,16 @@ async def evaluate_answer_quality_async(
             "query_count_complete": 0,
             "query_count_failed": 0,
         }
-    from src.evals.deepeval_models import resolve_judge_provider
-
-    credential_fields = {
-        "qwen": ("dashscope_api_key", "APP__LLM__DASHSCOPE_API_KEY"),
-        "gemini": ("gemini_api_key", "APP__LLM__GEMINI_API_KEY"),
-        "litellm": ("openrouter_api_key", "APP__LLM__OPENROUTER_API_KEY"),
-        "pydantic-ai": ("pydantic_ai_api_key", "APP__LLM__PYDANTIC_AI_API_KEY"),
+    selected_roles = {
+        "generator": select_generation_provider(settings),
+        "judge": resolve_judge_provider(settings),
     }
-    selected_roles = {"generator": settings.llm.provider, "judge": resolve_judge_provider()}
     missing = []
     for role, provider in selected_roles.items():
-        if provider not in credential_fields:
+        setting_name = credential_setting_name(provider)
+        if credential_field_name(provider) is None or setting_name is None:
             raise ValueError("Unsupported answer-evaluation provider")
-        field, setting_name = credential_fields[provider]
-        if not getattr(settings.llm, field).get_secret_value().strip():
+        if not credential_configured(settings, provider):
             missing.append({"role": role, "setting": setting_name})
     if missing:
         return [], {
