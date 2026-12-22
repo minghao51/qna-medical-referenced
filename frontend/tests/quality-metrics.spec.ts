@@ -124,20 +124,17 @@ test.describe('Quality Metrics Dashboard', () => {
 	});
 
 	test('displays warning styles for metrics exceeding thresholds', async ({ page }) => {
-		// Check L1 for boilerplate warning style (if boilerplate_ratio_mean > 0.1)
 		const l1Card = page.locator('.step-card').filter({ hasText: 'L1' });
+
+		// Boilerplate ratio fixture is 0.12, above the 0.1 threshold
 		const boilerplateRow = l1Card.locator('.metric-row').filter({ hasText: 'Boilerplate Ratio' });
 		const boilerplateValue = boilerplateRow.locator('span').last();
+		await expect(boilerplateValue).toHaveClass(/\bwarning\b/);
 
-		// Get the text value and check if it's styled with warning class
-		const valueText = await boilerplateValue.textContent();
-		const hasWarningClass = await boilerplateValue.evaluate(el => el.classList.contains('warning'));
-
-		// Verify warning style is applied when threshold is exceeded
-		const numericValue = parseFloat(valueText || '0');
-		if (numericValue > 10) { // 10% threshold
-			expect(hasWarningClass).toBeTruthy();
-		}
+		// Content density fixture is 0.74, a below-threshold metric without warning styling
+		const contentDensityRow = l1Card.locator('.metric-row').filter({ hasText: 'Content Density' });
+		const contentDensityValue = contentDensityRow.locator('span').last();
+		await expect(contentDensityValue).not.toHaveClass(/\bwarning\b/);
 	});
 
 	test('all quality metric cards are responsive and layout correctly', async ({ page }) => {
