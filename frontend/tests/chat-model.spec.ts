@@ -660,6 +660,42 @@ test.describe('chat page pinned behaviors', () => {
 		await expect(page.locator('div.error')).toHaveCount(0);
 	});
 
+	test('copy status reflects only the latest attempt', async ({ page }) => {
+		await mockChatPage(page);
+		await page.goto('/ask');
+		await sendQuestion(page, 'Copy status race');
+
+		const assistant = page.locator('.message.assistant').last();
+		await expect(assistant).toContainText(ASSISTANT_MESSAGE);
+		await page.evaluate(() => {
+			let call = 0;
+			Object.defineProperty(navigator, 'clipboard', {
+				configurable: true,
+				value: {
+					writeText: () => {
+						call += 1;
+						if (call === 2) return Promise.resolve();
+						return Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+					}
+				}
+			});
+		});
+
+		const copyButton = assistant.locator('.copy-btn');
+		const failureStatus = assistant.locator('.copy-status[role="status"]');
+		await copyButton.click();
+		await expect(failureStatus).toHaveText('Copy failed', { timeout: 500 });
+		await expect(copyButton).toHaveText('Copy');
+
+		await copyButton.click();
+		await expect(copyButton).toHaveText('✓ Copied', { timeout: 500 });
+		expect(await failureStatus.count()).toBe(0);
+
+		await copyButton.click();
+		await expect(failureStatus).toHaveText('Copy failed', { timeout: 500 });
+		await expect(copyButton).toHaveText('Copy', { timeout: 500 });
+	});
+
 	test('malformed frames retain partial output and surface the EOF error', async ({ page }) => {
 		await mockChatPage(page, ['not-json', { content: 'Partial answer', done: false }]);
 		await page.goto('/ask');

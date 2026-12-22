@@ -49,6 +49,8 @@
 	let messagesContainer: HTMLDivElement | undefined = $state();
 	let copiedIndex: number | null = $state(null);
 	let copyFailedIndex: number | null = $state(null);
+	let copyStatusTimer: ReturnType<typeof setTimeout> | null = null;
+	let copyRequestSequence = 0;
 	let sourcePanelTabs: Record<number, 'citations' | 'distribution'> = $state({});
 	let healthStatus: HealthResponse | null = $state(null);
 	let operationalNotice = $state('');
@@ -340,16 +342,27 @@
 	}
 
 	async function copyMessage(content: string, index: number) {
+		const token = ++copyRequestSequence;
+		if (copyStatusTimer !== null) {
+			clearTimeout(copyStatusTimer);
+			copyStatusTimer = null;
+		}
+		copiedIndex = null;
 		copyFailedIndex = null;
 		try {
 			await navigator.clipboard.writeText(content);
+			if (token !== copyRequestSequence) return;
+			copiedIndex = index;
 		} catch {
+			if (token !== copyRequestSequence) return;
 			copyFailedIndex = index;
-			setTimeout(() => { copyFailedIndex = null; }, 2000);
-			return;
 		}
-		copiedIndex = index;
-		setTimeout(() => { copiedIndex = null; }, 2000);
+		copyStatusTimer = setTimeout(() => {
+			if (token !== copyRequestSequence) return;
+			copiedIndex = null;
+			copyFailedIndex = null;
+			copyStatusTimer = null;
+		}, 2000);
 	}
 
 	onMount(() => {
@@ -359,6 +372,11 @@
 		return () => {
 			requestSequence.invalidate();
 			abortActiveStream();
+			copyRequestSequence += 1;
+			if (copyStatusTimer !== null) {
+				clearTimeout(copyStatusTimer);
+				copyStatusTimer = null;
+			}
 		};
 	});
 
