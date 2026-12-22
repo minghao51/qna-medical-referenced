@@ -12,6 +12,7 @@ from src.usecases.experiment_artifacts import (
     _MAX_FILE_BYTES,
     EXPERIMENTS_DIR,
     OUTPUTS_DIR,
+    ExperimentConfigParseError,
     list_configs,
     list_reports,
     load_experiment_config,
@@ -85,11 +86,14 @@ def get_experiment_results(experiment_name: str, request: Request) -> dict[str, 
 def get_experiment_config(experiment_name: str, request: Request) -> dict[str, Any]:
     require_authenticated_request(request)
     _validate_experiment_name(experiment_name)
-    parsed = load_experiment_config(
-        experiment_name,
-        experiments_dir=EXPERIMENTS_DIR,
-        max_bytes=_MAX_FILE_BYTES,
-    )
+    try:
+        parsed = load_experiment_config(
+            experiment_name,
+            experiments_dir=EXPERIMENTS_DIR,
+            max_bytes=_MAX_FILE_BYTES,
+        )
+    except ExperimentConfigParseError:
+        raise HTTPException(status_code=422, detail="Experiment config unavailable") from None
     if parsed is None:
         raise HTTPException(status_code=404, detail="Experiment config not found")
     return parsed

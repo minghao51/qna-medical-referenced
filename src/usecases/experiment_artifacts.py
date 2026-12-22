@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from src.config.paths import PROJECT_ROOT
 from src.experiments.config import load_experiment_file
 from src.infra.storage.bounded_files import read_confined_bytes, sha256_hex
@@ -26,6 +28,28 @@ _MAX_FILE_BYTES = 5 * 1024 * 1024
 _KNOWN_CONFIG_REFS = {"medical_semantic_chunking_exp": "medical_semantic_exp"}
 _REPORT_BY_CONFIG = {config: report for report, config in _KNOWN_CONFIG_REFS.items()}
 _EXPERIMENT_NAME_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*$")
+
+
+class ExperimentConfigParseError(Exception):
+    """A config file could not be decoded, parsed, or normalized."""
+
+
+_PARSE_ERRORS = (
+    UnicodeDecodeError,
+    yaml.YAMLError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    KeyError,
+    OverflowError,
+)
+
+
+def _parse_experiment_config(path: Path, raw: bytes) -> dict[str, Any]:
+    try:
+        return load_experiment_file(path, raw_text=raw.decode("utf-8"))
+    except _PARSE_ERRORS as exc:
+        raise ExperimentConfigParseError(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -256,8 +280,9 @@ def load_experiment_config(
 ) -> dict[str, Any] | None:
     """Return the first parseable config for ``experiment_name``, or ``None``.
 
-    Parse errors propagate unchanged: the malformed-config 500 is preserved
-    intentionally (decision D10).
+    Missing, outside-root and oversized configs return ``None`` (404 at the
+    route). Decode/parse/normalization failures raise
+    :class:`ExperimentConfigParseError` so the route can map them to 422.
     """
     for path in [
         experiments_dir / f"{experiment_name}.yaml",
@@ -268,5 +293,5 @@ def load_experiment_config(
         raw, _ = _read_bounded(path, experiments_dir, max_bytes)
         if raw is None:
             continue
-        return load_experiment_file(path, raw_text=raw.decode("utf-8"))
+        return _parse_experiment_config(path, raw)
     return None

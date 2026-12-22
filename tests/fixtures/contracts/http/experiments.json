@@ -13,14 +13,14 @@
     },
     "experiments_config_malformed": {
       "json": {
-        "detail": "Internal server error",
+        "detail": "Experiment config unavailable",
         "error": {
-          "code": "internal_server_error",
+          "code": "http_error",
           "request_id": "<volatile>",
-          "status_code": 500
+          "status_code": 422
         }
       },
-      "status": 500
+      "status": 422
     },
     "experiments_config_missing": {
       "json": {
